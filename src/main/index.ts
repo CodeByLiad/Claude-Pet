@@ -88,7 +88,7 @@ function refresh(): void {
 }
 
 function jump(s: SessionRecord): void {
-  void jumpTo(s).catch(() => false).then((ok) => {
+  void jumpTo(s.pidChain, s.claudePid).catch(() => false).then((ok) => {
     if (ok) seen[s.sessionId] = Date.now();
     guard('refresh', refresh);
   });
