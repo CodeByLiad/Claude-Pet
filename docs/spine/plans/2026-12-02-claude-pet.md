@@ -6,7 +6,7 @@
 
 **Architecture:** A Node.js Claude Code hook writes one JSON file per session to `~/.claude/claude-pet/sessions/`. The Electron main process watches that folder, picks the most urgent session, builds the status text, runs AI summaries with `claude -p`, and sends a `PetView` to a transparent, always-on-top renderer window that draws the canvas mascot. Pure logic lives in `src/shared` and is unit-tested.
 
-**Tech Stack:** Electron 33, TypeScript 5, esbuild (bundling), Vitest (tests), koffi (Win32 calls for focusing windows), Node.js 20+.
+**Tech Stack:** Electron 45, TypeScript 5, esbuild (bundling), Vitest 5 (tests), koffi (Win32 calls for focusing windows), Node.js 20+.
 
 Spec: `docs/spine/specs/2026-12-02-claude-pet-design.md`
 
@@ -95,10 +95,16 @@ git rm -r Sources build.sh install.sh hooks
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "electron": "^33.2.0",
-    "esbuild": "^0.24.0",
+    "electron": "^45.6.0",
+    "esbuild": "^0.28.2",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.8"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "electron": true,
+    "esbuild": true,
+    "koffi": true
   }
 }
 ```
@@ -149,7 +155,7 @@ const common = { bundle: true, sourcemap: true, logLevel: 'info' };
 const targets = [
   { entryPoints: ['src/main/index.ts'], outfile: 'dist/main.js', platform: 'node', format: 'cjs', target: 'node20', external: ['electron', 'koffi'] },
   { entryPoints: ['src/main/preload.ts'], outfile: 'dist/preload.js', platform: 'node', format: 'cjs', target: 'node20', external: ['electron'] },
-  { entryPoints: ['src/renderer/index.ts'], outfile: 'dist/renderer.js', platform: 'browser', format: 'iife', target: 'chrome120' },
+  { entryPoints: ['src/renderer/index.ts'], outfile: 'dist/renderer.js', platform: 'browser', format: 'iife', target: 'chrome142' },
   { entryPoints: ['src/hook/index.ts'], outfile: 'dist/hook.js', platform: 'node', format: 'cjs', target: 'node20' },
   { entryPoints: ['src/setup/index.ts'], outfile: 'dist/setup.js', platform: 'node', format: 'cjs', target: 'node20', external: ['electron'] },
 ];
