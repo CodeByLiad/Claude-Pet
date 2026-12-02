@@ -5,3 +5,5 @@ build/
 *.mov
 
 .DS_Store
+.spine/
+.claude/
