@@ -6,12 +6,14 @@ import { buildView, sessionLabel } from '../shared/status';
 import type { SessionRecord } from '../shared/types';
 import { effectiveState, isStale, pickMostUrgent, type SeenMap } from '../shared/urgency';
 import { DragController } from './drag';
+import { HideTimer } from './hide';
 import { isFinitePoint, isInteractiveArg, savedPosition } from './guards';
 import { jumpTo } from './jump';
 import { SessionWatcher } from './sessions';
 import { WINDOW_SIZE, loadSettings, placeWindow, saveSettings, type PetSettings } from './settings';
 import { SummaryCache, summaryKey } from './summary/cache';
 import { SingleFlight } from './summary/flight';
+import { ReadRetries } from './summary/retries';
 import { runSummary } from './summary/run';
 import { buildSummaryPrompt, firstLine, parseLastTurn } from './summary/transcript';
 
@@ -25,6 +27,8 @@ const seen: SeenMap = {};
 const fallbackText = new Map<string, string>();
 const flight = new SingleFlight();
 const failed = new Set<string>();
+const reads = new ReadRetries();
+const hide = new HideTimer();
 
 // Logs and swallows errors from timers and callbacks so they never escape as uncaught exceptions.
 function guard(where: string, fn: () => void): void {
@@ -47,12 +51,15 @@ function doneText(s: SessionRecord): string | null {
   const key = summaryKey(s.sessionId, s.workStart);
   const cached = summaries.get(key);
   if (cached) return cached;
-  if (!fallbackText.has(key)) {
-    // runSummary returned null or was never run: fall back to the first line of the final reply.
+  const fallback = fallbackText.get(key);
+  if (fallback) return fallback;
+  // Only a non-empty first line is cached. A failed read is retried on later refreshes (see ReadRetries).
+  const text = reads.attempt(key, () => {
     const turn = readTurn(s);
-    fallbackText.set(key, turn ? firstLine(turn.reply) : '');
-  }
-  return fallbackText.get(key) || null;
+    return turn ? firstLine(turn.reply) : null;
+  });
+  if (text) fallbackText.set(key, text);
+  return text;
 }
 
 function ensureSummaries(): void {
@@ -61,8 +68,8 @@ function ensureSummaries(): void {
     if (s.state !== 'done' || !s.transcriptPath) continue;
     const key = summaryKey(s.sessionId, s.workStart);
     if (summaries.get(key) || flight.busy(key) || failed.has(key)) continue;
-    const turn = readTurn(s);
-    if (!turn) { failed.add(key); continue; }
+    const turn = reads.attempt(key, () => readTurn(s));
+    if (!turn) continue;
     flight.start(key, () => runSummary(buildSummaryPrompt(turn)).then((text) => {
       if (text) summaries.set(key, text); else failed.add(key);
       guard('refresh', refresh);
@@ -86,6 +93,17 @@ function jump(s: SessionRecord): void {
   guard('refresh', refresh);
 }
 
+function hideForHour(): void {
+  win?.hide();
+  hide.start(() => guard('unhide', () => win?.showInactive()));
+}
+
+// Shows the pet now, and cancels a pending "Hide for 1 hour" so its timer cannot fire later.
+function showNow(): void {
+  hide.clear();
+  win?.showInactive();
+}
+
 function showMenu(): void {
   if (!win) return;
   const now = Date.now();
@@ -98,8 +116,8 @@ function showMenu(): void {
       label: 'AI summaries', type: 'checkbox', checked: settings.summaries,
       click: () => { settings.summaries = !settings.summaries; persist(); guard('refresh', refresh); },
     },
-    { label: 'Hide for 1 hour', click: () => { win?.hide(); setTimeout(() => win?.showInactive(), 60 * 60_000); } },
-    { label: 'Quit Claude Pet', click: () => app.quit() },
+    { label: 'Hide for 1 hour', click: () => guard('hide', hideForHour) },
+    { label: 'Quit Claude Pet', click: () => guard('quit', () => app.quit()) },
   );
   Menu.buildFromTemplate(items).popup({ window: win });
 }
@@ -128,27 +146,29 @@ function createWindow(): void {
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });
-  win.on('blur', () => drag.end());
+  // No blur handler: the window is focusable:false, so it never gets focus and never fires 'blur'.
+  // A drag ends on drag-end (mouseup, or a move with the button already up), not on blur.
+  win.on('closed', () => { win = null; });
   win.once('ready-to-show', () => { win?.showInactive(); guard('refresh', refresh); });
   void win.loadFile(join(__dirname, 'index.html'));
 }
 
 function registerIpc(): void {
-  ipcMain.on('interactive', (_e, on: unknown) => {
+  ipcMain.on('interactive', (_e, on: unknown) => guard('interactive', () => {
     if (!isInteractiveArg(on)) return;
     win?.setIgnoreMouseEvents(!on, { forward: true });
-  });
+  }));
   ipcMain.on('drag-start', () => guard('drag-start', () => drag.start()));
   ipcMain.on('drag-move', () => guard('drag-move', () => drag.move()));
   ipcMain.on('drag-end', () => guard('drag-end', () => drag.end()));
-  ipcMain.on('click', () => { if (top) jump(top); });
+  ipcMain.on('click', () => guard('click', () => { if (top) jump(top); }));
   ipcMain.on('menu', () => guard('menu', showMenu));
 }
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
-  app.on('second-instance', () => win?.showInactive());
+  app.on('second-instance', () => guard('second-instance', showNow));
   app.on('window-all-closed', () => app.quit());
   app.on('will-quit', () => guard('remove pid file', () => rmSync(pidFile(), { force: true })));
   void app.whenReady().then(() => {

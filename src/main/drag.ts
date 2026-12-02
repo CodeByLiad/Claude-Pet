@@ -1,7 +1,5 @@
 import { isFinitePoint, type Point } from './guards';
 
-export const DRAG_IDLE_MS = 1000;
-
 export interface DragDeps {
   cursor: () => Point;
   position: () => Point;
@@ -9,13 +7,14 @@ export interface DragDeps {
   saved: (p: Point) => void;
 }
 
-// Ends a drag on drag-end, or when no move arrives for DRAG_IDLE_MS (mouse released outside the window).
+// A drag lasts from drag-start to drag-end. The renderer sends drag-end on mouseup, and when a move arrives
+// with the button already released (mouseup missed outside the window). There is no idle timeout: a pause
+// while the button is held must not end the drag.
 export class DragController {
   active = false;
   private offset: Point = { x: 0, y: 0 };
-  private timer: ReturnType<typeof setTimeout> | null = null;
 
-  constructor(private deps: DragDeps, private idleMs = DRAG_IDLE_MS) {}
+  constructor(private deps: DragDeps) {}
 
   start(): void {
     const c = this.deps.cursor();
@@ -23,7 +22,6 @@ export class DragController {
     if (!isFinitePoint(c) || !isFinitePoint(p)) return;
     this.offset = { x: c.x - p.x, y: c.y - p.y };
     this.active = true;
-    this.arm();
   }
 
   move(): void {
@@ -31,20 +29,12 @@ export class DragController {
     const c = this.deps.cursor();
     if (!isFinitePoint(c)) return;
     this.deps.move(c.x - this.offset.x, c.y - this.offset.y);
-    this.arm();
   }
 
   end(): void {
     if (!this.active) return;
     this.active = false;
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = null;
     const p = this.deps.position();
     if (isFinitePoint(p)) this.deps.saved(p);
-  }
-
-  private arm(): void {
-    if (this.timer) clearTimeout(this.timer);
-    this.timer = setTimeout(() => this.end(), this.idleMs);
   }
 }

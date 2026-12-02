@@ -1,4 +1,5 @@
 import { render } from './mascot';
+import { dragOnMove, type PointerState } from './pointer';
 import { inside, shouldShowBadge, wrapText, PET_BOX as PET, WINDOW_H as H, WINDOW_W as W, type Box } from './layout';
 import type { PetState, PetView } from '../shared/types';
 
@@ -112,39 +113,41 @@ function overContent(x: number, y: number): boolean {
 }
 
 // Pointer: the window ignores the mouse (clicks pass through) except over the mascot, text or bubble.
-let down = false;
-let dragging = false;
+let ptr: PointerState = { down: false, dragging: false };
 let startX = 0;
 let startY = 0;
 
 window.addEventListener('mousemove', (e) => {
+  const moved = Math.hypot(e.screenX - startX, e.screenY - startY) > 4;
+  const r = dragOnMove(ptr, e.buttons, moved);
+  ptr = r.state;
+  for (const ev of r.events) {
+    if (ev === 'start') window.pet.dragStart();
+    else if (ev === 'move') window.pet.dragMove();
+    else window.pet.dragEnd();
+  }
   const over = overContent(e.clientX, e.clientY);
-  hovered = over || dragging;
-  if (!down && over !== interactive) {
+  hovered = over || ptr.dragging;
+  if (!ptr.down && over !== interactive) {
     interactive = over;
     window.pet.setInteractive(over);
   }
-  if (down && !dragging && Math.hypot(e.screenX - startX, e.screenY - startY) > 4) {
-    dragging = true;
-    window.pet.dragStart();
-  }
-  if (dragging) window.pet.dragMove();
 });
 window.addEventListener('mousedown', (e) => {
   if (e.button !== 0) return;
-  down = true;
-  dragging = false;
+  ptr = { down: true, dragging: false };
   startX = e.screenX;
   startY = e.screenY;
 });
 window.addEventListener('mouseup', (e) => {
-  if (e.button !== 0 || !down) return;
-  down = false;
-  if (dragging) { dragging = false; window.pet.dragEnd(); return; }
+  if (e.button !== 0 || !ptr.down) return;
+  const wasDragging = ptr.dragging;
+  ptr = { down: false, dragging: false };
+  if (wasDragging) { window.pet.dragEnd(); return; }
   if (inside(e.clientX, e.clientY, PET) || inside(e.clientX, e.clientY, textBox)) window.pet.click();
 });
 window.addEventListener('mouseleave', () => {
-  if (down) return;
+  if (ptr.down) return;
   hovered = false;
   if (interactive) { interactive = false; window.pet.setInteractive(false); }
 });
