@@ -1,8 +1,9 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { hookFile, launchFile, petDir } from '../shared/paths';
-import { addPetHooks, uninstallSettings } from './settings';
+import { hookFile, launchFile, petDir, statusLineConfigFile, statusLineFile } from '../shared/paths';
+import { readOriginalCommand } from '../statusline/run';
+import { addPetHooks, addPetStatusLine, uninstallSettings } from './settings';
 
 const home = homedir();
 const settingsPath = join(home, '.claude', 'settings.json');
@@ -40,17 +41,25 @@ function electronBinary(): string {
 function install(): void {
   const builtHook = join(repoRoot, 'dist', 'hook.js');
   if (!existsSync(builtHook)) throw new Error('dist/hook.js is missing. Run "npm run build" first.');
+  const builtStatusLine = join(repoRoot, 'dist', 'statusline.js');
+  if (!existsSync(builtStatusLine)) throw new Error('dist/statusline.js is missing. Run "npm run build" first.');
   const electronPath = electronBinary();
   mkdirSync(petDir(home), { recursive: true });
   copyFileSync(builtHook, hookFile(home));
+  copyFileSync(builtStatusLine, statusLineFile(home));
   writeFileSync(launchFile(home), JSON.stringify({ command: electronPath, args: [repoRoot] }, null, 2));
-  writeSettings(addPetHooks(readSettings(), hookFile(home)));
+  const withStatusLine = addPetStatusLine(readSettings(), statusLineFile(home));
+  if (withStatusLine.original !== null) {
+    writeFileSync(statusLineConfigFile(home), JSON.stringify({ command: withStatusLine.original }, null, 2) + '\n');
+  }
+  writeSettings(addPetHooks(withStatusLine.settings, hookFile(home)));
   console.log('Claude Pet is installed. It opens the next time you start Claude Code.');
   console.log('To open it now: npm start');
 }
 
 function uninstall(): void {
-  const next = uninstallSettings(existsSync(settingsPath) ? readSettings() : null);
+  const original = readOriginalCommand(statusLineConfigFile(home));
+  const next = uninstallSettings(existsSync(settingsPath) ? readSettings() : null, original);
   if (next) writeSettings(next);
   rmSync(petDir(home), { recursive: true, force: true });
   console.log('Claude Pet hooks and files are removed. Quit the pet from its menu if it is still open.');

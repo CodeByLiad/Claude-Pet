@@ -8,6 +8,7 @@ const targets = [
   { entryPoints: ['src/main/preload.ts'], outfile: 'dist/preload.js', platform: 'node', format: 'cjs', target: 'node20', external: ['electron'] },
   { entryPoints: ['src/renderer/index.ts'], outfile: 'dist/renderer.js', platform: 'browser', format: 'iife', target: 'chrome156' },
   { entryPoints: ['src/hook/index.ts'], outfile: 'dist/hook.js', platform: 'node', format: 'cjs', target: 'node20' },
+  { entryPoints: ['src/statusline/index.ts'], outfile: 'dist/statusline.js', platform: 'node', format: 'cjs', target: 'node20' },
   { entryPoints: ['src/setup/index.ts'], outfile: 'dist/setup.js', platform: 'node', format: 'cjs', target: 'node20', external: ['electron'] },
 ];
 for (const t of targets) {
