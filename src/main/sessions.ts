@@ -25,23 +25,35 @@ export class SessionWatcher {
   constructor(private dir: string, private onChange: (sessions: SessionRecord[]) => void, private pollMs = 2000) {}
 
   start(): void {
-    mkdirSync(this.dir, { recursive: true });
+    if (this.timer) return; // already started
+    try { mkdirSync(this.dir, { recursive: true }); } catch { /* the poll retries once the folder exists */ }
     this.check(true);
-    try {
-      this.watcher = watch(this.dir, () => {
-        if (this.debounce) clearTimeout(this.debounce);
-        this.debounce = setTimeout(() => this.check(false), 100);
-      });
-    } catch { this.watcher = null; }
+    this.attachWatcher();
     this.timer = setInterval(() => this.check(false), this.pollMs);
   }
 
   stop(): void {
-    this.watcher?.close();
+    this.closeWatcher();
     if (this.timer) clearInterval(this.timer);
     if (this.debounce) clearTimeout(this.debounce);
-    this.watcher = null;
     this.timer = null;
+  }
+
+  private attachWatcher(): void {
+    try {
+      const handle = watch(this.dir, () => {
+        if (this.debounce) clearTimeout(this.debounce);
+        this.debounce = setTimeout(() => this.check(false), 100);
+      });
+      // Folder deleted or inaccessible: drop the handle, keep the poll running.
+      handle.on('error', () => this.closeWatcher());
+      this.watcher = handle;
+    } catch { this.watcher = null; }
+  }
+
+  private closeWatcher(): void {
+    try { this.watcher?.close(); } catch { /* already closed */ }
+    this.watcher = null;
   }
 
   private check(force: boolean): void {
