@@ -59,7 +59,7 @@ export function buildView(s: SessionRecord | null, effective: PetState, now: num
   }
   const where = s ? [s.project, s.branch].filter(Boolean).join(' · ') : '';
   const full = [`${title} · ${detail}`, where].filter(Boolean).join('\n');
-  return { mood: effective, title, detail, full, since: s ? s.since : 0, sessionCount };
+  return { mood: effective, title, detail, full, since: s ? s.since : 0, sessionCount, project: s?.project ?? '' };
 }
 
 export function sessionLabel(s: SessionRecord, effective: PetState): string {

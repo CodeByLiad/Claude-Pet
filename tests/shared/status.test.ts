@@ -43,7 +43,7 @@ describe('truncate', () => {
 describe('buildView', () => {
   const now = 1_000_000;
   it('shows Ready when there is no session', () => {
-    expect(buildView(null, 'ready', now, 0, null)).toEqual({ mood: 'ready', title: 'Ready', detail: 'Waiting for your prompt', full: 'Ready · Waiting for your prompt', since: 0, sessionCount: 0 });
+    expect(buildView(null, 'ready', now, 0, null)).toEqual({ mood: 'ready', title: 'Ready', detail: 'Waiting for your prompt', full: 'Ready · Waiting for your prompt', since: 0, sessionCount: 0, project: '' });
   });
   it('shows a spinner verb, the action and the elapsed time while working', () => {
     const v = buildView(rec({ state: 'working', since: now - 1000, workStart: now - 134_000, tool: 'Edit', detail: 'main.ts' }), 'working', now, 2, null);
@@ -61,6 +61,10 @@ describe('buildView', () => {
   it('shows the summary when done, else All finished', () => {
     expect(buildView(rec({ state: 'done' }), 'done', now, 1, 'Fixed login bug').detail).toBe('Fixed login bug');
     expect(buildView(rec({ state: 'done' }), 'done', now, 1, null).detail).toBe('All finished');
+  });
+  it('carries the shown session project name', () => {
+    expect(buildView(rec({ project: 'Claude Code Pet' }), 'working', now, 1, null).project).toBe('Claude Code Pet');
+    expect(buildView(rec({ project: '' }), 'ready', now, 1, null).project).toBe('');
   });
   it('shows an expired Done as Ready', () => {
     expect(buildView(rec({ state: 'done' }), 'ready', now, 1, 'x')).toMatchObject({ mood: 'ready', title: 'Ready' });

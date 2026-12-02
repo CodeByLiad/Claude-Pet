@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_SETTINGS, WINDOW_SIZE, defaultPosition, loadSettings, placeWindow, saveSettings } from '../../src/main/settings';
+import { DEFAULT_SETTINGS, PET_RECT, WINDOW_SIZE, defaultPosition, loadSettings, placeWindow, saveSettings } from '../../src/main/settings';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'pet-settings-')); });
@@ -18,10 +18,19 @@ describe('settings file', () => {
   });
   it('round-trips and ignores wrong types', () => {
     const f = join(dir, 's.json');
-    saveSettings(f, { x: 10, y: 20, summaries: false });
-    expect(loadSettings(f)).toEqual({ x: 10, y: 20, summaries: false });
-    writeFileSync(f, JSON.stringify({ x: 'a', y: 5, summaries: 'yes' }));
-    expect(loadSettings(f)).toEqual({ x: null, y: 5, summaries: true });
+    saveSettings(f, { x: 10, y: 20, summaries: false, theme: 'light' });
+    expect(loadSettings(f)).toEqual({ x: 10, y: 20, summaries: false, theme: 'light' });
+    writeFileSync(f, JSON.stringify({ x: 'a', y: 5, summaries: 'yes', theme: 'blue' }));
+    expect(loadSettings(f)).toEqual({ x: null, y: 5, summaries: true, theme: 'dark' });
+  });
+  it('takes the first-run theme from the system, and a saved theme wins', () => {
+    expect(loadSettings(join(dir, 'none.json'), 'light').theme).toBe('light');
+    expect(loadSettings(join(dir, 'none.json'), 'dark').theme).toBe('dark');
+    const f = join(dir, 't.json');
+    writeFileSync(f, JSON.stringify({ theme: 'dark' }));
+    expect(loadSettings(f, 'light').theme).toBe('dark');
+    writeFileSync(f, JSON.stringify({ theme: 'nope' }));
+    expect(loadSettings(f, 'light').theme).toBe('light');
   });
 });
 
@@ -39,5 +48,17 @@ describe('placement', () => {
   it('falls back to the default when the saved monitor is gone', () => {
     expect(placeWindow({ x: 2500, y: 300 }, [primary], primary)).toEqual(defaultPosition(primary));
     expect(placeWindow(null, [primary], primary)).toEqual(defaultPosition(primary));
+  });
+});
+
+describe('window geometry keeps the pet on screen', () => {
+  it('places the default window fully inside the work area', () => {
+    const p = defaultPosition(primary);
+    expect(p.x + WINDOW_SIZE.width).toBeLessThanOrEqual(primary.width);
+    expect(p.y + WINDOW_SIZE.height).toBeLessThanOrEqual(primary.height);
+  });
+  it('keeps the pet rect inside the window', () => {
+    expect(PET_RECT.y + PET_RECT.height).toBeLessThanOrEqual(WINDOW_SIZE.height);
+    expect(PET_RECT.x + PET_RECT.width).toBeLessThanOrEqual(WINDOW_SIZE.width);
   });
 });

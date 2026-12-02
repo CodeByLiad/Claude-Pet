@@ -1,21 +1,23 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { isTheme, type Theme } from '../shared/theme';
 
-export interface PetSettings { x: number | null; y: number | null; summaries: boolean }
-export const DEFAULT_SETTINGS: PetSettings = { x: null, y: null, summaries: true };
+export interface PetSettings { x: number | null; y: number | null; summaries: boolean; theme: Theme }
+export const DEFAULT_SETTINGS: PetSettings = { x: null, y: null, summaries: true, theme: 'dark' };
 
 export interface Rect { x: number; y: number; width: number; height: number }
-export const WINDOW_SIZE = { width: 560, height: 170 };
-export const PET_RECT: Rect = { x: 0, y: 110, width: 130, height: 60 };
+export const WINDOW_SIZE = { width: 560, height: 220 };
+export const PET_RECT: Rect = { x: 0, y: 160, width: 130, height: 60 };
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 
-export function loadSettings(file: string): PetSettings {
+// `systemTheme` is the first-run default (from nativeTheme); a saved valid theme wins.
+export function loadSettings(file: string, systemTheme: Theme = DEFAULT_SETTINGS.theme): PetSettings {
   try {
     const raw = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
-    return { x: num(raw.x), y: num(raw.y), summaries: typeof raw.summaries === 'boolean' ? raw.summaries : DEFAULT_SETTINGS.summaries };
+    return { x: num(raw.x), y: num(raw.y), summaries: typeof raw.summaries === 'boolean' ? raw.summaries : DEFAULT_SETTINGS.summaries, theme: isTheme(raw.theme) ? raw.theme : systemTheme };
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return { ...DEFAULT_SETTINGS, theme: systemTheme };
   }
 }
 
