@@ -30,3 +30,14 @@ export function wrapText(measure: (s: string) => number, text: string, maxWidth:
   }
   return lines;
 }
+
+// Window and pet geometry. Must equal WINDOW_SIZE and PET_RECT in src/main/settings.ts;
+// tests/renderer/layout.test.ts enforces that. The renderer must not import settings.ts (it pulls in node:fs).
+export const WINDOW_W = 560;
+export const WINDOW_H = 170;
+export const PET_BOX: Box = { x: 0, y: 110, w: 130, h: 60 };
+
+// The "N sessions" badge is shown only while the pet is hovered, together with the bubble.
+export function shouldShowBadge(sessionCount: number, hovered: boolean): boolean {
+  return hovered && sessionCount >= 2;
+}

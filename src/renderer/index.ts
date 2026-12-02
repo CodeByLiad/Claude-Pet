@@ -1,11 +1,8 @@
 import { render } from './mascot';
-import { inside, wrapText, type Box } from './layout';
+import { inside, shouldShowBadge, wrapText, PET_BOX as PET, WINDOW_H as H, WINDOW_W as W, type Box } from './layout';
 import type { PetState, PetView } from '../shared/types';
 
-const W = 560;
-const H = 170;
 const STRIP: Box = { x: 0, y: 110, w: W, h: 60 };     // the mascot row, bottom of the window
-const PET: Box = { x: 0, y: 110, w: 130, h: 60 };     // same as PET_RECT in src/main/settings.ts
 const S0 = STRIP.h / 110;                              // mascot units -> px (110 units visible)
 const TEXT_X = 8 + 228 * S0 + 10;
 const TEXT_Y = STRIP.y + STRIP.h / 2;
@@ -61,7 +58,7 @@ function drawStatus(t: number): void {
 }
 
 function drawBadge(): void {
-  if (view.sessionCount < 2) return;
+  if (!shouldShowBadge(view.sessionCount, hovered)) return;
   const x = 80;
   const y = STRIP.y + 6;
   c.save();

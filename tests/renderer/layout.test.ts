@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { inside, wrapText } from '../../src/renderer/layout';
+import { inside, shouldShowBadge, wrapText, WINDOW_H, WINDOW_W, PET_BOX } from '../../src/renderer/layout';
+import { PET_RECT, WINDOW_SIZE } from '../../src/main/settings';
 
 const measure = (s: string) => s.length * 10;
 
@@ -25,5 +26,31 @@ describe('wrapText', () => {
   });
   it('hard-cuts a single word longer than the width', () => {
     expect(wrapText(measure, 'abcdefghij', 50, 3)).toEqual(['abcde', 'fghij']);
+  });
+});
+
+describe('renderer and main process agree on the window geometry', () => {
+  it('uses the same window size as settings.ts', () => {
+    expect({ width: WINDOW_W, height: WINDOW_H }).toEqual(WINDOW_SIZE);
+  });
+  it('uses the same pet box as settings.ts', () => {
+    expect({ x: PET_BOX.x, y: PET_BOX.y, w: PET_BOX.w, h: PET_BOX.h }).toEqual({
+      x: PET_RECT.x,
+      y: PET_RECT.y,
+      w: PET_RECT.width,
+      h: PET_RECT.height,
+    });
+  });
+});
+
+describe('shouldShowBadge', () => {
+  it('hides the session count unless the pet is hovered', () => {
+    expect(shouldShowBadge(3, false)).toBe(false);
+  });
+  it('shows the session count on hover when more than one session runs', () => {
+    expect(shouldShowBadge(2, true)).toBe(true);
+  });
+  it('hides the badge for a single session even on hover', () => {
+    expect(shouldShowBadge(1, true)).toBe(false);
   });
 });
