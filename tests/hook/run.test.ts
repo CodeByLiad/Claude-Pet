@@ -39,12 +39,26 @@ describe('runHook', () => {
     runHook(ev({ hook_event_name: 'Notification', notification_type: 'idle_prompt' }), { ...deps, now: 3000 });
     expect(read()).toMatchObject({ state: 'waiting', updated: 2000 });
   });
-  it('reads the process table only once per session', () => {
+  it('reads the process table only once per session apart from SessionStart', () => {
     runHook(ev({ hook_event_name: 'SessionStart' }), deps);
     runHook(ev({ hook_event_name: 'UserPromptSubmit' }), deps);
     runHook(ev({ hook_event_name: 'Stop' }), deps);
     expect(deps.readProcs).toHaveBeenCalledTimes(1);
     expect(read()).toMatchObject({ state: 'done', pidChain: [500, 400, 300] });
+  });
+  it('re-reads the process table on a resumed SessionStart', () => {
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    deps.readProcs = vi.fn(() => [{ pid: 900, ppid: 800, name: 'bash.exe' }, { pid: 800, ppid: 1, name: 'claude.exe' }]);
+    runHook(ev({ hook_event_name: 'SessionStart' }), { ...deps, startPid: 900 });
+    expect(deps.readProcs).toHaveBeenCalledTimes(1);
+    expect(read()).toMatchObject({ pidChain: [900, 800], claudePid: 800 });
+  });
+  it('survives non-string cwd, transcript_path, tool_name and message', () => {
+    runHook(ev({ hook_event_name: 'SessionStart', cwd: 42, transcript_path: {} }), deps);
+    expect(read()).toMatchObject({ state: 'ready', cwd: '', transcriptPath: '' });
+    runHook(ev({ hook_event_name: 'PreToolUse', cwd: 42, tool_name: 7 }), deps);
+    runHook(ev({ hook_event_name: 'Notification', notification_type: 'permission_prompt', message: 5 }), deps);
+    expect(read().state).toBe('waiting');
   });
   it('deletes the session file on SessionEnd', () => {
     runHook(ev({ hook_event_name: 'SessionStart' }), deps);
@@ -67,5 +81,17 @@ describe('runHook', () => {
     deps.gitInfo = vi.fn(() => { throw new Error('boom'); });
     runHook(ev({ hook_event_name: 'SessionStart' }), deps);
     expect(read()).toMatchObject({ state: 'ready', pidChain: [], claudePid: null, project: 'repo', branch: '' });
+  });
+});
+
+describe('writeRecord', () => {
+  it('removes the tmp file when the rename fails', async () => {
+    const { mkdirSync, readdirSync } = await import('node:fs');
+    const { writeRecord } = await import('../../src/hook/store');
+    const dir = sessionsDir(home);
+    mkdirSync(join(dir, 'x.json', 'child'), { recursive: true }); // target is a non-empty dir
+    const rec = { sessionId: 'x' } as never;
+    expect(() => writeRecord(dir, rec)).toThrow();
+    expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
   });
 });

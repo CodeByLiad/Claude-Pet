@@ -24,6 +24,9 @@ export function runHook(raw: string, deps: HookDeps): void {
     const parsed: unknown = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return;
     input = parsed as HookInput;
+    for (const k of ['cwd', 'transcript_path', 'tool_name', 'message'] as const) {
+      if (typeof input[k] !== 'string') delete input[k];
+    }
   } catch {
     return;
   }
@@ -38,7 +41,7 @@ export function runHook(raw: string, deps: HookDeps): void {
   const prev = readRecord(dir, id);
   let pidChain = prev?.pidChain ?? [];
   let claudePid = prev?.claudePid ?? null;
-  if (!prev) {
+  if (!prev || event === 'SessionStart') {
     try {
       const chain = walkChain(deps.startPid, deps.readProcs(deps.platform));
       pidChain = chain.map((p) => p.pid);

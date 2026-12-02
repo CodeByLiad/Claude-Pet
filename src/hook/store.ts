@@ -20,8 +20,13 @@ export function writeRecord(dir: string, rec: SessionRecord): void {
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `${safeId(rec.sessionId)}.json`);
   const tmp = `${file}.${process.pid}.tmp`;
-  writeFileSync(tmp, JSON.stringify(rec));
-  renameSync(tmp, file);
+  try {
+    writeFileSync(tmp, JSON.stringify(rec));
+    renameSync(tmp, file);
+  } catch (e) {
+    rmSync(tmp, { force: true });
+    throw e;
+  }
 }
 
 export function deleteRecord(dir: string, id: string): void {
