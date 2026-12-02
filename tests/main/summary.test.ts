@@ -56,11 +56,11 @@ describe('buildInvocation', () => {
   it('uses one fixed shell string with no args array on win32', () => {
     const inv = buildInvocation({}, 'win32');
     expect(inv.shell).toBe(true);
-    expect(inv.command).toBe('claude -p --model haiku');
+    expect(inv.command).toBe('claude -p --model haiku --tools ""');
     expect(inv.args).toBeUndefined();
   });
   it('spawns claude with an args array elsewhere', () => {
-    expect(buildInvocation({}, 'linux')).toEqual({ command: 'claude', args: ['-p', '--model', 'haiku'], shell: false });
+    expect(buildInvocation({}, 'linux')).toEqual({ command: 'claude', args: ['-p', '--model', 'haiku', '--tools', ''], shell: false });
   });
   it('does not shell a custom command unless shell is asked for', () => {
     expect(buildInvocation({ command: 'x', args: ['a'] }, 'win32')).toEqual({ command: 'x', args: ['a'], shell: false });

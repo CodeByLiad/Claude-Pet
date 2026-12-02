@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dragOnMove, type PointerState } from '../../src/renderer/pointer';
+import { dragOnLeave, dragOnMove, type PointerState } from '../../src/renderer/pointer';
 
 const IDLE: PointerState = { down: false, dragging: false };
 const PRESSED: PointerState = { down: true, dragging: false };
@@ -45,5 +45,15 @@ describe('dragOnMove', () => {
     const r = dragOnMove(IDLE, 0, true);
     expect(r.events).toEqual([]);
     expect(r.state).toEqual(IDLE);
+  });
+});
+
+describe('dragOnLeave', () => {
+  it('ends a drag when the pointer leaves with no button held', () => {
+    expect(dragOnLeave(DRAGGING, 0)).toEqual({ state: IDLE, events: ['end'] });
+    expect(dragOnLeave(PRESSED, 0)).toEqual({ state: IDLE, events: [] });
+  });
+  it('keeps the drag while the button is held', () => {
+    expect(dragOnLeave(DRAGGING, LEFT)).toEqual({ state: DRAGGING, events: [] });
   });
 });

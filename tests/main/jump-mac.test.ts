@@ -42,3 +42,10 @@ describe('focusChainMac', () => {
     expect(execFile).not.toHaveBeenCalled();
   });
 });
+
+describe('focusChainMac pid guard', () => {
+  it('refuses zero and negative pids', async () => {
+    expect(await focusChainMac([0, -1])).toBe(false);
+    expect(execFile).not.toHaveBeenCalled();
+  });
+});

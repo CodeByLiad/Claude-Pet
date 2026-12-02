@@ -1,5 +1,5 @@
 import { render } from './mascot';
-import { dragOnMove, type PointerState } from './pointer';
+import { dragOnLeave, dragOnMove, type PointerState } from './pointer';
 import { inside, shouldShowBadge, wrapText, PET_BOX as PET, WINDOW_H as H, WINDOW_W as W, type Box } from './layout';
 import type { PetState, PetView } from '../shared/types';
 
@@ -146,7 +146,10 @@ window.addEventListener('mouseup', (e) => {
   if (wasDragging) { window.pet.dragEnd(); return; }
   if (inside(e.clientX, e.clientY, PET) || inside(e.clientX, e.clientY, textBox)) window.pet.click();
 });
-window.addEventListener('mouseleave', () => {
+window.addEventListener('mouseleave', (e) => {
+  const r = dragOnLeave(ptr, e.buttons);
+  ptr = r.state;
+  if (r.events.includes('end')) window.pet.dragEnd();
   if (ptr.down) return;
   hovered = false;
   if (interactive) { interactive = false; window.pet.setInteractive(false); }
@@ -160,3 +163,9 @@ window.pet.onView((v) => { view = v; });
 window.addEventListener('resize', resize);
 resize();
 requestAnimationFrame(frame);
+
+// Keep receiving move and up events when the button is released outside the window.
+canvas.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
+});

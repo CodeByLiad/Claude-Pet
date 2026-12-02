@@ -92,3 +92,18 @@ describe('isSessionRecord', () => {
     expect(isSessionRecord(null)).toBe(false);
   });
 });
+
+describe('isSessionRecord pids', () => {
+  const r = nextRecord(null, 's1', 'ready', {}, 5, ctx);
+  it('requires positive safe integer pids', () => {
+    expect(isSessionRecord({ ...r, claudePid: 0 })).toBe(false);
+    expect(isSessionRecord({ ...r, claudePid: -4 })).toBe(false);
+    expect(isSessionRecord({ ...r, claudePid: 1.5 })).toBe(false);
+    expect(isSessionRecord({ ...r, claudePid: 7 })).toBe(true);
+    expect(isSessionRecord({ ...r, claudePid: null })).toBe(true);
+    expect(isSessionRecord({ ...r, pidChain: [3, 0] })).toBe(false);
+    expect(isSessionRecord({ ...r, pidChain: ['3'] })).toBe(false);
+    expect(isSessionRecord({ ...r, pidChain: [3, Number.MAX_SAFE_INTEGER + 2] })).toBe(false);
+    expect(isSessionRecord({ ...r, pidChain: [3, 4] })).toBe(true);
+  });
+});

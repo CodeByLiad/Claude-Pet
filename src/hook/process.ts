@@ -38,7 +38,7 @@ export function readProcessTable(platform: NodeJS.Platform): ProcInfo[] {
     const out = execFileSync('powershell.exe', [
       '-NoProfile', '-NonInteractive', '-Command',
       "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId,$_.ParentProcessId,$_.Name }",
-    ], { encoding: 'utf8', timeout: 4000, windowsHide: true });
+    ], { encoding: 'utf8', timeout: 2500, windowsHide: true });
     return parseProcessTable(out);
   }
   return parseProcessTable(execFileSync('ps', ['-A', '-o', 'pid=,ppid=,comm='], { encoding: 'utf8', timeout: 2000 }));

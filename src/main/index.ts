@@ -88,9 +88,10 @@ function refresh(): void {
 }
 
 function jump(s: SessionRecord): void {
-  seen[s.sessionId] = Date.now();
-  void jumpTo(s).catch(() => false);
-  guard('refresh', refresh);
+  void jumpTo(s).catch(() => false).then((ok) => {
+    if (ok) seen[s.sessionId] = Date.now();
+    guard('refresh', refresh);
+  });
 }
 
 function hideForHour(): void {
@@ -143,6 +144,8 @@ function createWindow(): void {
     alwaysOnTop: true, hasShadow: false, focusable: false, show: false, backgroundColor: '#00000000',
     webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   win.setAlwaysOnTop(true, 'screen-saver');
   win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   win.setIgnoreMouseEvents(true, { forward: true });

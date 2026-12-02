@@ -95,3 +95,24 @@ describe('writeRecord', () => {
     expect(readdirSync(dir).filter((f) => f.endsWith('.tmp'))).toEqual([]);
   });
 });
+
+describe('runHook SessionStart ordering', () => {
+  it('writes a minimal record and launches before reading processes and git', () => {
+    const order: string[] = [];
+    const snap: Record<string, unknown>[] = [];
+    deps.launch = vi.fn(() => { order.push('launch'); });
+    deps.readProcs = vi.fn(() => { order.push('procs'); snap.push(read()); return [{ pid: 500, ppid: 400, name: 'bash.exe' }, { pid: 400, ppid: 1, name: 'claude.exe' }]; });
+    deps.gitInfo = vi.fn(() => { order.push('git'); return { project: 'pet', branch: 'main' }; });
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    expect(order).toEqual(['launch', 'procs', 'git']);
+    expect(snap[0]).toMatchObject({ state: 'ready', pidChain: [], claudePid: null });
+    expect(read()).toMatchObject({ pidChain: [500, 400], claudePid: 400, project: 'pet', branch: 'main' });
+  });
+  it('keeps the previous pid values in the first write of a resumed SessionStart', () => {
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    let first: Record<string, unknown> = {};
+    deps.readProcs = vi.fn(() => { first = read(); throw new Error('slow'); });
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    expect(first).toMatchObject({ pidChain: [500, 400, 300], claudePid: 400 });
+  });
+});

@@ -2,7 +2,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSyn
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { hookFile, launchFile, petDir } from '../shared/paths';
-import { addPetHooks, removePetHooks } from './settings';
+import { addPetHooks, uninstallSettings } from './settings';
 
 const home = homedir();
 const settingsPath = join(home, '.claude', 'settings.json');
@@ -50,7 +50,8 @@ function install(): void {
 }
 
 function uninstall(): void {
-  writeSettings(removePetHooks(readSettings()));
+  const next = uninstallSettings(existsSync(settingsPath) ? readSettings() : null);
+  if (next) writeSettings(next);
   rmSync(petDir(home), { recursive: true, force: true });
   console.log('Claude Pet hooks and files are removed. Quit the pet from its menu if it is still open.');
 }

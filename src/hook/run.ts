@@ -39,9 +39,23 @@ export function runHook(raw: string, deps: HookDeps): void {
   if (state === 'end') { deleteRecord(dir, id); return; }
 
   const prev = readRecord(dir, id);
+  const cwd = input.cwd || prev?.cwd || '';
+  const start = event === 'SessionStart';
+
+  // SessionStart can be killed by its hook timeout while the slow lookups run, so the record is
+  // written and the pet launched first, with whatever pids are already known.
+  if (start) {
+    const quick: SessionContext = {
+      project: prev?.project ?? baseName(cwd), branch: prev?.branch ?? '',
+      pidChain: prev?.pidChain ?? [], claudePid: prev?.claudePid ?? null,
+    };
+    writeRecord(dir, nextRecord(prev, id, state, input, deps.now, quick));
+    try { deps.launch(deps.home); } catch { /* the record is already written */ }
+  }
+
   let pidChain = prev?.pidChain ?? [];
   let claudePid = prev?.claudePid ?? null;
-  if (!prev || event === 'SessionStart') {
+  if (!prev || start) {
     try {
       const chain = walkChain(deps.startPid, deps.readProcs(deps.platform));
       pidChain = chain.map((p) => p.pid);
@@ -49,14 +63,12 @@ export function runHook(raw: string, deps: HookDeps): void {
     } catch { pidChain = []; claudePid = null; }
   }
 
-  const cwd = input.cwd || prev?.cwd || '';
   let project = prev?.project ?? baseName(cwd);
   let branch = prev?.branch ?? '';
-  if (!prev || event === 'SessionStart' || event === 'UserPromptSubmit') {
+  if (!prev || start || event === 'UserPromptSubmit') {
     try { ({ project, branch } = deps.gitInfo(cwd)); } catch { project = baseName(cwd); branch = ''; }
   }
 
   const ctx: SessionContext = { project, branch, pidChain, claudePid };
   writeRecord(dir, nextRecord(prev, id, state, input, deps.now, ctx));
-  if (event === 'SessionStart') deps.launch(deps.home);
 }

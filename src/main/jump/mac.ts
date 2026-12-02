@@ -2,7 +2,7 @@ import { execFile } from 'node:child_process';
 
 function activate(pid: number): Promise<boolean> {
   // Only a safe integer may reach the AppleScript text; anything else is refused outright.
-  if (typeof pid !== 'number' || !Number.isSafeInteger(pid)) return Promise.resolve(false);
+  if (typeof pid !== 'number' || !Number.isSafeInteger(pid) || pid <= 0) return Promise.resolve(false);
   const script = `tell application "System Events" to set frontmost of (first process whose unix id is ${pid} and background only is false) to true`;
   return new Promise((resolve) => {
     execFile('osascript', ['-e', script], { timeout: 3000 }, (err) => resolve(!err));

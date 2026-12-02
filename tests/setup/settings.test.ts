@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { HOOK_EVENTS, addPetHooks, hookCommand, removePetHooks } from '../../src/setup/settings';
+import { HOOK_EVENTS, addPetHooks, hookCommand, removePetHooks, uninstallSettings } from '../../src/setup/settings';
 
 const hookPath = 'C:\\Users\\me\\.claude\\claude-pet\\hook.js';
 const other = { hooks: [{ type: 'command', command: 'my-other-hook' }] };
@@ -16,7 +16,7 @@ describe('settings merge', () => {
       const pet = groups.filter((g: any) => g.hooks[0].command.includes('claude-pet/hook.js'));
       expect(pet).toHaveLength(1);
       expect(pet[0].matcher).toBe(matcher);
-      expect(pet[0].hooks[0]).toEqual({ type: 'command', command: hookCommand(hookPath), timeout: 5 });
+      expect(pet[0].hooks[0]).toEqual({ type: 'command', command: hookCommand(hookPath), timeout: event === 'SessionStart' ? 15 : 5 });
     }
     expect(s.hooks.Stop[0]).toEqual(other);
   });
@@ -34,5 +34,18 @@ describe('settings merge', () => {
     const copy = JSON.parse(JSON.stringify(input));
     addPetHooks(input, hookPath);
     expect(input).toEqual(copy);
+  });
+});
+
+describe('SessionStart timeout and uninstall', () => {
+  it('gives SessionStart 15 seconds and the other events 5', () => {
+    const s = addPetHooks({}, hookPath) as any;
+    expect(s.hooks.SessionStart[0].hooks[0].timeout).toBe(15);
+    expect(s.hooks.Stop[0].hooks[0].timeout).toBe(5);
+  });
+  it('uninstallSettings returns null when there is no file or nothing changes', () => {
+    expect(uninstallSettings(null)).toBeNull();
+    expect(uninstallSettings({ model: 'opus' })).toBeNull();
+    expect(uninstallSettings(addPetHooks({ model: 'opus' }, hookPath))).toEqual({ model: 'opus' });
   });
 });

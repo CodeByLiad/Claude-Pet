@@ -22,3 +22,9 @@ export function dragOnMove(
   }
   return { state: s, events: s.dragging ? ['move'] : [] };
 }
+
+// The pointer left the window. With no button held the press is over, so a drag ends here.
+export function dragOnLeave(s: PointerState, buttons: number): { state: PointerState; events: DragEvent[] } {
+  if ((buttons & 1) === 0) return { state: IDLE, events: s.dragging ? ['end'] : [] };
+  return { state: s, events: [] };
+}

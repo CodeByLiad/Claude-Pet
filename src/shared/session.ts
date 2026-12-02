@@ -84,11 +84,13 @@ export function nextRecord(prev: SessionRecord | null, sessionId: string, state:
   };
 }
 
+const isPid = (n: unknown): boolean => typeof n === 'number' && Number.isSafeInteger(n) && n > 0;
+
 export function isSessionRecord(x: unknown): x is SessionRecord {
   if (!x || typeof x !== 'object') return false;
   const r = x as Record<string, unknown>;
   const nums = ['since', 'workStart', 'updated'].every((k) => typeof r[k] === 'number');
   const strs = ['sessionId', 'tool', 'detail', 'request', 'cwd', 'project', 'branch', 'transcriptPath'].every((k) => typeof r[k] === 'string');
   return r.version === 1 && STATES.includes(r.state as PetState) && nums && strs
-    && Array.isArray(r.pidChain) && (r.claudePid === null || typeof r.claudePid === 'number');
+    && Array.isArray(r.pidChain) && r.pidChain.every(isPid) && (r.claudePid === null || isPid(r.claudePid));
 }

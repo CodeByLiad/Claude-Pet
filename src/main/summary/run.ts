@@ -3,9 +3,9 @@ import { cleanSummary } from './transcript';
 
 export interface RunOptions { command?: string; args?: string[]; shell?: boolean; timeoutMs?: number; env?: NodeJS.ProcessEnv }
 
-const DEFAULT_ARGS = ['-p', '--model', 'haiku'];
+const DEFAULT_ARGS = ['-p', '--model', 'haiku', '--tools', ''];  // --tools "" disables every tool
 // Fixed string used when a shell is needed (win32 resolves claude.cmd through cmd.exe).
-const SHELL_COMMAND = 'claude -p --model haiku';
+const SHELL_COMMAND = 'claude -p --model haiku --tools ""';
 
 export interface Invocation { command: string; args?: string[]; shell: boolean }
 
