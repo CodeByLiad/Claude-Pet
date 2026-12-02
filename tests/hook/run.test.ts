@@ -1,0 +1,71 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { runHook, type HookDeps } from '../../src/hook/run';
+import { sessionsDir } from '../../src/shared/paths';
+
+let home: string;
+let deps: HookDeps;
+const file = (id = 's1') => join(sessionsDir(home), `${id}.json`);
+const read = (id = 's1') => JSON.parse(readFileSync(file(id), 'utf8'));
+const ev = (o: object) => JSON.stringify({ session_id: 's1', cwd: '/repo', transcript_path: '/t.jsonl', ...o });
+
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), 'pet-hook-'));
+  deps = {
+    home, now: 1000, env: {}, startPid: 500, platform: 'win32',
+    readProcs: vi.fn(() => [{ pid: 500, ppid: 400, name: 'bash.exe' }, { pid: 400, ppid: 300, name: 'claude.exe' }, { pid: 300, ppid: 1, name: 'pwsh.exe' }]),
+    gitInfo: vi.fn(() => ({ project: 'pet', branch: 'main' })),
+    launch: vi.fn(),
+  };
+});
+afterEach(() => rmSync(home, { recursive: true, force: true }));
+
+describe('runHook', () => {
+  it('records Ready on SessionStart and launches the pet', () => {
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    expect(read()).toMatchObject({ state: 'ready', project: 'pet', branch: 'main', pidChain: [500, 400, 300], claudePid: 400, transcriptPath: '/t.jsonl' });
+    expect(deps.launch).toHaveBeenCalledWith(home);
+  });
+  it('records the tool on PreToolUse', () => {
+    runHook(ev({ hook_event_name: 'PreToolUse', tool_name: 'Edit', tool_input: { file_path: '/repo/a.ts' } }), deps);
+    expect(read()).toMatchObject({ state: 'working', tool: 'Edit', detail: 'a.ts' });
+  });
+  it('records Needs you for a permission prompt and ignores idle prompts', () => {
+    runHook(ev({ hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'git push' } }), deps);
+    runHook(ev({ hook_event_name: 'Notification', notification_type: 'permission_prompt' }), { ...deps, now: 2000 });
+    expect(read()).toMatchObject({ state: 'waiting', request: 'Allow Bash: git push?' });
+    runHook(ev({ hook_event_name: 'Notification', notification_type: 'idle_prompt' }), { ...deps, now: 3000 });
+    expect(read()).toMatchObject({ state: 'waiting', updated: 2000 });
+  });
+  it('reads the process table only once per session', () => {
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    runHook(ev({ hook_event_name: 'UserPromptSubmit' }), deps);
+    runHook(ev({ hook_event_name: 'Stop' }), deps);
+    expect(deps.readProcs).toHaveBeenCalledTimes(1);
+    expect(read()).toMatchObject({ state: 'done', pidChain: [500, 400, 300] });
+  });
+  it('deletes the session file on SessionEnd', () => {
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    runHook(ev({ hook_event_name: 'SessionEnd' }), deps);
+    expect(existsSync(file())).toBe(false);
+  });
+  it('does nothing for the pet\'s own summary calls', () => {
+    runHook(ev({ hook_event_name: 'SessionStart' }), { ...deps, env: { CLAUDE_PET_INTERNAL: '1' } });
+    expect(existsSync(file())).toBe(false);
+    expect(deps.launch).not.toHaveBeenCalled();
+  });
+  it('sanitises the session id and survives bad input', () => {
+    runHook(JSON.stringify({ hook_event_name: 'SessionStart', session_id: '../../evil' }), deps);
+    expect(existsSync(file('evil'))).toBe(true);
+    expect(() => runHook('not json', deps)).not.toThrow();
+    expect(() => runHook('{}', deps)).not.toThrow();
+  });
+  it('keeps working when the process table or git fails', () => {
+    deps.readProcs = vi.fn(() => { throw new Error('boom'); });
+    deps.gitInfo = vi.fn(() => { throw new Error('boom'); });
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    expect(read()).toMatchObject({ state: 'ready', pidChain: [], claudePid: null, project: 'repo', branch: '' });
+  });
+});
