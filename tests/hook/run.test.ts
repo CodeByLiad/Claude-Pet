@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { writeRecord } from '../../src/hook/store';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runHook, type HookDeps } from '../../src/hook/run';
@@ -114,5 +115,54 @@ describe('runHook SessionStart ordering', () => {
     deps.readProcs = vi.fn(() => { first = read(); throw new Error('slow'); });
     runHook(ev({ hook_event_name: 'SessionStart' }), deps);
     expect(first).toMatchObject({ pidChain: [500, 400, 300], claudePid: 400 });
+  });
+});
+
+describe('runHook SessionStart races and retries', () => {
+  const procs = () => [{ pid: 500, ppid: 400, name: 'bash.exe' }, { pid: 400, ppid: 1, name: 'claude.exe' }];
+  it('does not clobber a newer event that lands during the slow lookups', () => {
+    deps.readProcs = vi.fn(() => {
+      const cur = read();
+      writeRecord(sessionsDir(home), { ...cur, state: 'working', tool: 'Edit', detail: 'a.ts', since: 1500, workStart: 1500, updated: 1500 });
+      return procs();
+    });
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    expect(read()).toMatchObject({ state: 'working', tool: 'Edit', detail: 'a.ts', since: 1500, workStart: 1500, pidChain: [500, 400], claudePid: 400, project: 'pet', branch: 'main' });
+  });
+  it('does not overwrite pids a newer event already filled with emptier values', () => {
+    deps.readProcs = vi.fn(() => {
+      writeRecord(sessionsDir(home), { ...read(), pidChain: [9, 8], claudePid: 8 });
+      throw new Error('slow');
+    });
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    expect(read()).toMatchObject({ pidChain: [9, 8], claudePid: 8 });
+  });
+  it('does not recreate the record when SessionEnd lands during the slow lookups', () => {
+    deps.readProcs = vi.fn(() => { runHook(ev({ hook_event_name: 'SessionEnd' }), deps); return procs(); });
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    expect(existsSync(file())).toBe(false);
+  });
+  it('keeps previous pid values when the lookup fails on a resumed SessionStart', () => {
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    deps.readProcs = vi.fn(() => { throw new Error('boom'); });
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    expect(read()).toMatchObject({ pidChain: [500, 400, 300], claudePid: 400 });
+  });
+  it('retries the process table once on a later event when no pids are known', () => {
+    deps.readProcs = vi.fn(() => { throw new Error('boom'); });
+    runHook(ev({ hook_event_name: 'SessionStart' }), deps);
+    expect(read()).toMatchObject({ pidChain: [], claudePid: null });
+    deps.readProcs = vi.fn(procs);
+    runHook(ev({ hook_event_name: 'UserPromptSubmit' }), deps);
+    expect(deps.readProcs).toHaveBeenCalledTimes(1);
+    expect(read()).toMatchObject({ pidChain: [500, 400], claudePid: 400 });
+    runHook(ev({ hook_event_name: 'Stop' }), deps);
+    expect(deps.readProcs).toHaveBeenCalledTimes(1);
+  });
+  it('still launches when the first quick write throws', () => {
+    const { mkdirSync } = require('node:fs');
+    mkdirSync(join(sessionsDir(home), 's1.json', 'child'), { recursive: true });
+    expect(() => runHook(ev({ hook_event_name: 'SessionStart' }), deps)).not.toThrow();
+    expect(deps.launch).toHaveBeenCalledWith(home);
   });
 });

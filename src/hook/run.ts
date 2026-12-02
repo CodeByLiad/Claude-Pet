@@ -49,24 +49,37 @@ export function runHook(raw: string, deps: HookDeps): void {
       project: prev?.project ?? baseName(cwd), branch: prev?.branch ?? '',
       pidChain: prev?.pidChain ?? [], claudePid: prev?.claudePid ?? null,
     };
-    writeRecord(dir, nextRecord(prev, id, state, input, deps.now, quick));
+    try { writeRecord(dir, nextRecord(prev, id, state, input, deps.now, quick)); } catch { /* still launch */ }
     try { deps.launch(deps.home); } catch { /* the record is already written */ }
   }
 
   let pidChain = prev?.pidChain ?? [];
   let claudePid = prev?.claudePid ?? null;
-  if (!prev || start) {
+  const noPids = !!prev && prev.claudePid === null && prev.pidChain.length === 0;
+  if (!prev || start || noPids) {
     try {
       const chain = walkChain(deps.startPid, deps.readProcs(deps.platform));
       pidChain = chain.map((p) => p.pid);
       claudePid = pickClaudePid(chain);
-    } catch { pidChain = []; claudePid = null; }
+    } catch { /* keep any known values */ }
   }
 
   let project = prev?.project ?? baseName(cwd);
   let branch = prev?.branch ?? '';
   if (!prev || start || event === 'UserPromptSubmit') {
     try { ({ project, branch } = deps.gitInfo(cwd)); } catch { project = baseName(cwd); branch = ''; }
+  }
+
+  if (start) {
+    // The lookups were slow: merge only the enrichment into whatever is on disk now.
+    const cur = readRecord(dir, id);
+    if (!cur) return; // SessionEnd won the race
+    writeRecord(dir, {
+      ...cur, project, branch,
+      pidChain: pidChain.length ? pidChain : cur.pidChain,
+      claudePid: claudePid ?? cur.claudePid,
+    });
+    return;
   }
 
   const ctx: SessionContext = { project, branch, pidChain, claudePid };
