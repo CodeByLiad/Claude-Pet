@@ -23,7 +23,10 @@ export class SummaryCache {
     this.map[key] = text;
     const keys = Object.keys(this.map);
     for (const k of keys.slice(0, Math.max(0, keys.length - 200))) delete this.map[k]; // keep the newest 200
-    mkdirSync(dirname(this.file), { recursive: true });
-    writeFileSync(this.file, JSON.stringify(this.map));
+    // Persisting is best effort: a failed write keeps the in-memory value and never throws.
+    try {
+      mkdirSync(dirname(this.file), { recursive: true });
+      writeFileSync(this.file, JSON.stringify(this.map));
+    } catch { /* unwritable cache path; keep the value in memory */ }
   }
 }
