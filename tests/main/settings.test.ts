@@ -1,0 +1,43 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DEFAULT_SETTINGS, WINDOW_SIZE, defaultPosition, loadSettings, placeWindow, saveSettings } from '../../src/main/settings';
+
+let dir: string;
+beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'pet-settings-')); });
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+const primary = { x: 0, y: 0, width: 1920, height: 1040 };
+
+describe('settings file', () => {
+  it('returns defaults for a missing or broken file', () => {
+    expect(loadSettings(join(dir, 'none.json'))).toEqual(DEFAULT_SETTINGS);
+    writeFileSync(join(dir, 'bad.json'), '{oops');
+    expect(loadSettings(join(dir, 'bad.json'))).toEqual(DEFAULT_SETTINGS);
+  });
+  it('round-trips and ignores wrong types', () => {
+    const f = join(dir, 's.json');
+    saveSettings(f, { x: 10, y: 20, summaries: false });
+    expect(loadSettings(f)).toEqual({ x: 10, y: 20, summaries: false });
+    writeFileSync(f, JSON.stringify({ x: 'a', y: 5, summaries: 'yes' }));
+    expect(loadSettings(f)).toEqual({ x: null, y: 5, summaries: true });
+  });
+});
+
+describe('placement', () => {
+  it('defaults to the bottom-right of the primary screen', () => {
+    expect(defaultPosition(primary)).toEqual({ x: 1920 - WINDOW_SIZE.width - 16, y: 1040 - WINDOW_SIZE.height - 16 });
+  });
+  it('keeps a saved position whose mascot is on a screen', () => {
+    expect(placeWindow({ x: 100, y: 100 }, [primary], primary)).toEqual({ x: 100, y: 100 });
+  });
+  it('accepts a position on a second monitor', () => {
+    const second = { x: 1920, y: 0, width: 1920, height: 1080 };
+    expect(placeWindow({ x: 2500, y: 300 }, [primary, second], primary)).toEqual({ x: 2500, y: 300 });
+  });
+  it('falls back to the default when the saved monitor is gone', () => {
+    expect(placeWindow({ x: 2500, y: 300 }, [primary], primary)).toEqual(defaultPosition(primary));
+    expect(placeWindow(null, [primary], primary)).toEqual(defaultPosition(primary));
+  });
+});
