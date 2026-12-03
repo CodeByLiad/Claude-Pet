@@ -81,7 +81,7 @@ The pet opens by itself the next time you start Claude Code. To open it now, run
 npm run setup -- --uninstall
 ```
 
-This removes the hooks and restores your original status line.
+This removes the hooks, restores your original status line, and deletes `~/.claude/claude-pet` (the pet's saved position, settings, summaries and usage data).
 
 ## How it works
 
@@ -97,7 +97,7 @@ Claude Code status line --> wrapper --> usage.json --> the usage bars
 
 ## Privacy
 
-- AI summaries go through your own Claude login. The pet runs `claude -p` with tools disabled, so it can only write text. This uses a small amount of your plan's usage. Turn it off from the right-click menu.
+- AI summaries go through your own Claude login. When a task finishes, the pet sends the last turn (your prompt, the tool names and Claude's final reply, capped at about 8,000 characters) to `claude -p --model haiku` with tools disabled, so it can only write text. This uses a small amount of your plan's usage. Turn it off from the right-click menu.
 - Everything else stays on your computer, in `~/.claude/claude-pet`.
 
 ## Development

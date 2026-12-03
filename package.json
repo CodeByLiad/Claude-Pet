@@ -5,6 +5,7 @@
   "description": "A desktop pet that shows what Claude Code is doing.",
   "license": "MIT",
   "main": "dist/main.js",
+  "engines": { "node": ">=22.12" },
   "scripts": {
     "build": "node scripts/build.mjs",
     "start": "npm run build && electron .",
