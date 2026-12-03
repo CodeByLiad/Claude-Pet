@@ -6,8 +6,8 @@ export interface PetSettings { x: number | null; y: number | null; summaries: bo
 export const DEFAULT_SETTINGS: PetSettings = { x: null, y: null, summaries: true, theme: 'dark' };
 
 export interface Rect { x: number; y: number; width: number; height: number }
-export const WINDOW_SIZE = { width: 560, height: 220 };
-export const PET_RECT: Rect = { x: 0, y: 160, width: 130, height: 60 };
+export const WINDOW_SIZE = { width: 560, height: 260 };
+export const PET_RECT: Rect = { x: 0, y: 200, width: 130, height: 60 };
 
 const num = (v: unknown): number | null => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 

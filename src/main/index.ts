@@ -1,14 +1,18 @@
-import { app, BrowserWindow, ipcMain, Menu, screen, type MenuItemConstructorOptions } from 'electron';
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { app, BrowserWindow, ipcMain, nativeTheme, screen, type IpcMainEvent } from 'electron';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { petDir, pidFile, sessionsDir, settingsFile, summariesFile } from '../shared/paths';
-import { buildView, sessionLabel } from '../shared/status';
-import type { SessionRecord } from '../shared/types';
+import { petDir, pidFile, sessionsDir, settingsFile, summariesFile, usageFile } from '../shared/paths';
+import { buildView } from '../shared/status';
+import { isTheme } from '../shared/theme';
+import type { PetFrame, SessionRecord } from '../shared/types';
+import type { Usage } from '../shared/usage';
+import { parseUsage, usageBars } from '../shared/usagebars';
 import { effectiveState, isStale, pickMostUrgent, type SeenMap } from '../shared/urgency';
 import { DragController } from './drag';
 import { HideTimer } from './hide';
 import { isFinitePoint, isInteractiveArg, savedPosition } from './guards';
 import { jumpTo } from './jump';
+import { MENU_W, buildMenuModel, menuHeight, menuPosition, validSessionId } from './menu';
 import { SessionWatcher } from './sessions';
 import { WINDOW_SIZE, loadSettings, placeWindow, saveSettings, type PetSettings } from './settings';
 import { SummaryCache, summaryKey } from './summary/cache';
@@ -18,6 +22,8 @@ import { runSummary } from './summary/run';
 import { buildSummaryPrompt, firstLine, parseLastTurn } from './summary/transcript';
 
 let win: BrowserWindow | null = null;
+let menuWin: BrowserWindow | null = null;
+let usage: Usage | null = null;
 let settings: PetSettings;
 let summaries: SummaryCache;
 let sessions: SessionRecord[] = [];
@@ -83,7 +89,8 @@ function refresh(): void {
   top = pickMostUrgent(live, now, seen);
   const eff = top ? effectiveState(top, now, seen) : 'ready';
   const view = buildView(top, eff, now, live.length, top && eff === 'done' ? doneText(top) : null);
-  win?.webContents.send('view', view);
+  const frame: PetFrame = { ...view, theme: settings.theme, usage: usageBars(usage, now) };
+  win?.webContents.send('view', frame);
   ensureSummaries();
 }
 
@@ -105,22 +112,52 @@ function showNow(): void {
   win?.showInactive();
 }
 
+function readUsage(): void {
+  try { usage = parseUsage(JSON.parse(readFileSync(usageFile(), 'utf8'))); } catch { usage = null; }
+}
+
+function closeMenu(): void {
+  const m = menuWin;
+  menuWin = null;
+  if (m && !m.isDestroyed()) m.close();
+}
+
 function showMenu(): void {
   if (!win) return;
+  closeMenu();
   const now = Date.now();
-  const items: MenuItemConstructorOptions[] = live.length
-    ? live.map((s) => ({ label: sessionLabel(s, effectiveState(s, now, seen)), click: () => jump(s) }))
-    : [{ label: 'No Claude Code sessions', enabled: false }];
-  items.push(
-    { type: 'separator' },
-    {
-      label: 'AI summaries', type: 'checkbox', checked: settings.summaries,
-      click: () => { settings.summaries = !settings.summaries; persist(); guard('refresh', refresh); },
-    },
-    { label: 'Hide for 1 hour', click: () => guard('hide', hideForHour) },
-    { label: 'Quit Claude Pet', click: () => guard('quit', () => app.quit()) },
-  );
-  Menu.buildFromTemplate(items).popup({ window: win });
+  const model = buildMenuModel(live, (s) => effectiveState(s, now, seen), top?.sessionId ?? null, settings.summaries, settings.theme);
+  const size = { width: MENU_W + 2 * 12, height: menuHeight(model.sessions.length) };
+  const cursor = screen.getCursorScreenPoint();
+  const pos = menuPosition(cursor, size, screen.getDisplayNearestPoint(cursor).workArea);
+  const m = new BrowserWindow({
+    ...size, ...pos,
+    transparent: true, frame: false, resizable: false, movable: false, minimizable: false, maximizable: false, skipTaskbar: true,
+    alwaysOnTop: true, hasShadow: false, show: false, backgroundColor: '#00000000',
+    webPreferences: { preload: join(__dirname, 'menu-preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  menuWin = m;
+  m.webContents.on('will-navigate', (e) => e.preventDefault());
+  m.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  m.setAlwaysOnTop(true, 'pop-up-menu');
+  m.on('blur', () => { if (menuWin === m) closeMenu(); });
+  m.on('closed', () => { if (menuWin === m) menuWin = null; });
+  m.webContents.once('did-finish-load', () => {
+    if (m.isDestroyed()) return;
+    m.webContents.send('menu-model', model);
+    m.show();
+    m.focus();
+  });
+  void m.loadFile(join(__dirname, 'menu.html'));
+}
+
+// Menu messages count only when they come from the open menu window itself.
+function onMenu(channel: string, fn: (arg: unknown) => void): void {
+  ipcMain.on(channel, (e: IpcMainEvent, arg: unknown) => guard(channel, () => {
+    if (!menuWin || menuWin.isDestroyed() || e.sender !== menuWin.webContents) return;
+    closeMenu();
+    fn(arg);
+  }));
 }
 
 const NO_POINT = { x: NaN, y: NaN };
@@ -165,7 +202,13 @@ function registerIpc(): void {
   ipcMain.on('drag-move', () => guard('drag-move', () => drag.move()));
   ipcMain.on('drag-end', () => guard('drag-end', () => drag.end()));
   ipcMain.on('click', () => guard('click', () => { if (top) jump(top); }));
-  ipcMain.on('menu', () => guard('menu', showMenu));
+  ipcMain.on('menu', (e) => guard('menu', () => { if (win && e.sender === win.webContents) showMenu(); }));
+  onMenu('menu-jump', (id) => { const s = validSessionId(id, live); if (s) jump(s); });
+  onMenu('menu-summaries', () => { settings.summaries = !settings.summaries; persist(); refresh(); });
+  onMenu('menu-theme', (t) => { if (!isTheme(t)) return; settings.theme = t; persist(); refresh(); });
+  onMenu('menu-hide', () => hideForHour());
+  onMenu('menu-quit', () => app.quit());
+  ipcMain.on('menu-close', (e) => guard('menu-close', () => { if (menuWin && e.sender === menuWin.webContents) closeMenu(); }));
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -178,7 +221,9 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === 'darwin') app.dock?.hide();
     mkdirSync(petDir(), { recursive: true });
     writeFileSync(pidFile(), String(process.pid));
-    settings = loadSettings(settingsFile());
+    settings = loadSettings(settingsFile(), nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
+    if (!existsSync(settingsFile())) persist();
+    readUsage();
     summaries = new SummaryCache(summariesFile());
     registerIpc();
     createWindow();
@@ -186,5 +231,6 @@ if (!app.requestSingleInstanceLock()) {
       guard('session update', () => { sessions = list; refresh(); });
     }).start();
     setInterval(() => guard('refresh', refresh), 1000);
+    setInterval(() => guard('usage', readUsage), 5000);
   }).catch((e) => console.error('[claude-pet] startup failed:', (e as Error)?.message ?? e));
 }

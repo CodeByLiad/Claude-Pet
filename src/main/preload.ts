@@ -1,10 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { PetView } from '../shared/types';
+import type { PetFrame } from '../shared/types';
 
 // Each member returns nothing: a returned value (such as the ipcRenderer object) would cross the context bridge.
 contextBridge.exposeInMainWorld('pet', {
-  onView: (cb: (view: PetView) => void) => {
-    ipcRenderer.on('view', (_e, view: PetView) => cb(view));
+  onView: (cb: (view: PetFrame) => void) => {
+    ipcRenderer.on('view', (_e, view: PetFrame) => cb(view));
   },
   setInteractive: (on: boolean) => {
     ipcRenderer.send('interactive', on);

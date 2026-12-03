@@ -1,9 +1,9 @@
-import type { PetView } from '../shared/types';
+import type { PetFrame } from '../shared/types';
 
 declare global {
   interface Window {
     pet: {
-      onView(cb: (view: PetView) => void): void;
+      onView(cb: (view: PetFrame) => void): void;
       setInteractive(on: boolean): void;
       dragStart(): void;
       dragMove(): void;

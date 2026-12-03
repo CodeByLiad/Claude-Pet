@@ -3,16 +3,16 @@ import { isFinitePoint, isInteractiveArg, savedPosition } from '../../src/main/g
 
 describe('savedPosition', () => {
   it('returns the saved pair when both coordinates are numbers', () => {
-    expect(savedPosition({ x: 10, y: 20, summaries: true })).toEqual({ x: 10, y: 20 });
+    expect(savedPosition({ x: 10, y: 20, summaries: true, theme: 'dark' })).toEqual({ x: 10, y: 20 });
   });
 
   it('treats a partial pair as no saved position', () => {
-    expect(savedPosition({ x: null, y: 5, summaries: true })).toBeNull();
-    expect(savedPosition({ x: 5, y: null, summaries: true })).toBeNull();
+    expect(savedPosition({ x: null, y: 5, summaries: true, theme: 'dark' })).toBeNull();
+    expect(savedPosition({ x: 5, y: null, summaries: true, theme: 'dark' })).toBeNull();
   });
 
   it('returns null when nothing is saved', () => {
-    expect(savedPosition({ x: null, y: null, summaries: true })).toBeNull();
+    expect(savedPosition({ x: null, y: null, summaries: true, theme: 'dark' })).toBeNull();
   });
 });
 

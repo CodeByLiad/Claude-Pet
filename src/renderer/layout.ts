@@ -34,10 +34,27 @@ export function wrapText(measure: (s: string) => number, text: string, maxWidth:
 // Window and pet geometry. Must equal WINDOW_SIZE and PET_RECT in src/main/settings.ts;
 // tests/renderer/layout.test.ts enforces that. The renderer must not import settings.ts (it pulls in node:fs).
 export const WINDOW_W = 560;
-export const WINDOW_H = 220;
-export const PET_BOX: Box = { x: 0, y: 160, w: 130, h: 60 };
+export const WINDOW_H = 260;
+export const PET_BOX: Box = { x: 0, y: 200, w: 130, h: 60 };
 
 // The "N sessions" badge is shown only while the pet is hovered, together with the bubble.
 export function shouldShowBadge(sessionCount: number, hovered: boolean): boolean {
   return hovered && sessionCount >= 2;
+}
+
+// The status pill: solid rounded box right of the mascot. Content width is the widest text line, never below PILL_MIN_W.
+export const PILL_X = 138;
+export const PILL_PAD_X = 12;
+export const PILL_PAD_Y = 8;
+export const PILL_MIN_W = 280;
+export const PILL_BOTTOM = WINDOW_H - 6;
+const PROJECT_H = 15;
+const TITLE_H = 22;
+const BARS_H = 2 * 17 + 4;
+
+export function pillGeometry(contentW: number, hasProject: boolean): Box {
+  const h = PILL_PAD_Y * 2 + (hasProject ? PROJECT_H : 0) + TITLE_H + BARS_H;
+  const maxW = WINDOW_W - 8 - PILL_X;
+  const w = Math.min(maxW, Math.max(PILL_MIN_W, Math.ceil(contentW) + 2 * PILL_PAD_X));
+  return { x: PILL_X, y: PILL_BOTTOM - h, w, h };
 }

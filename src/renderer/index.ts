@@ -1,27 +1,31 @@
 import { render } from './mascot';
 import { dragOnLeave, dragOnMove, type PointerState } from './pointer';
-import { inside, shouldShowBadge, wrapText, PET_BOX as PET, WINDOW_H as H, WINDOW_W as W, type Box } from './layout';
-import type { PetState, PetView } from '../shared/types';
+import { inside, pillGeometry, shouldShowBadge, wrapText, PET_BOX as PET, PILL_PAD_X, PILL_PAD_Y, WINDOW_H as H, WINDOW_W as W, type Box } from './layout';
+import { ACCENT, PALETTES, type Palette } from '../shared/theme';
+import type { PetFrame, PetState } from '../shared/types';
 
-const STRIP: Box = { x: 0, y: 110, w: W, h: 60 };     // the mascot row, bottom of the window
-const S0 = STRIP.h / 110;                              // mascot units -> px (110 units visible)
-const TEXT_X = 8 + 228 * S0 + 10;
-const TEXT_Y = STRIP.y + STRIP.h / 2;
+const STRIP: Box = { x: 0, y: H - 60, w: W, h: 60 };  // the mascot row, bottom of the window
 const FONT = '"Segoe UI", -apple-system, "SF Pro Text", system-ui, sans-serif';
+const PROJECT_FONT = `500 11px ${FONT}`;
 const TITLE_FONT = `600 15px ${FONT}`;
 const DETAIL_FONT = `400 13px ${FONT}`;
+const BAR_FONT = `400 11px ${FONT}`;
 const BUBBLE_FONT = `400 13px ${FONT}`;
-const CLAY = '#D97757';
+const BAR_LABEL_W = 36;
+const BAR_W = 110;
+const CLAY = ACCENT;
 
 const MOOD: Record<PetState, 'idle' | 'working' | 'waiting' | 'done'> = { ready: 'idle', working: 'working', waiting: 'waiting', done: 'done' };
 
 const canvas = document.getElementById('pet') as HTMLCanvasElement;
 const c = canvas.getContext('2d')!;
-let view: PetView = { mood: 'ready', title: 'Ready', detail: 'Waiting for your prompt', full: 'Ready Â· Waiting for your prompt', since: Date.now(), sessionCount: 0 };
+let view: PetFrame = { mood: 'ready', title: 'Ready', detail: 'Waiting for your prompt', full: 'Ready · Waiting for your prompt', since: Date.now(), sessionCount: 0, project: '', theme: 'dark', usage: [] };
 let hovered = false;
 let interactive = false;
-let textBox: Box = { x: TEXT_X, y: TEXT_Y - 12, w: 0, h: 24 };
+let textBox: Box = { x: 0, y: 0, w: 0, h: 0 };   // the pill
 let bubbleBox: Box | null = null;
+
+function pal(): Palette { return PALETTES[view.theme] ?? PALETTES.dark; }
 
 function resize(): void {
   const dpr = window.devicePixelRatio || 1;
@@ -34,27 +38,86 @@ function resize(): void {
 function fitText(text: string, maxW: number): string {
   if (c.measureText(text).width <= maxW) return text;
   let s = text;
-  while (s.length && c.measureText(`${s}â€¦`).width > maxW) s = s.slice(0, -1);
-  return `${s}â€¦`;
+  while (s.length && c.measureText(`${s}…`).width > maxW) s = s.slice(0, -1);
+  return `${s}…`;
+}
+
+// A solid, fully opaque rounded box with a 1px border and a soft shadow.
+function drawPill(box: Box): void {
+  const p = pal();
+  c.save();
+  c.shadowColor = 'rgba(0,0,0,0.28)';
+  c.shadowBlur = 12;
+  c.shadowOffsetY = 3;
+  c.fillStyle = p.bg;
+  c.beginPath();
+  c.roundRect(box.x, box.y, box.w, box.h, 10);
+  c.fill();
+  c.restore();
+  c.save();
+  c.strokeStyle = p.border;
+  c.lineWidth = 1;
+  c.beginPath();
+  c.roundRect(box.x + 0.5, box.y + 0.5, box.w - 1, box.h - 1, 10);
+  c.stroke();
+  c.restore();
+}
+
+function drawBar(x: number, y: number, w: number, b: PetFrame['usage'][number]): void {
+  const p = pal();
+  c.font = BAR_FONT;
+  c.textBaseline = 'middle';
+  c.fillStyle = p.muted;
+  c.fillText(b.label, x, y + 8);
+  const bx = x + BAR_LABEL_W;
+  c.fillStyle = p.border;
+  c.beginPath();
+  c.roundRect(bx, y + 6, BAR_W, 4, 2);
+  c.fill();
+  if (b.fraction > 0) {
+    c.fillStyle = b.color;
+    c.beginPath();
+    c.roundRect(bx, y + 6, Math.max(4, BAR_W * b.fraction), 4, 2);
+    c.fill();
+  }
+  c.fillStyle = p.text;
+  c.fillText(fitText(b.text, x + w - (bx + BAR_W + 10)), bx + BAR_W + 10, y + 8.5);
 }
 
 function drawStatus(t: number): void {
+  const p = pal();
   c.save();
   c.textBaseline = 'middle';
-  c.shadowColor = 'rgba(0,0,0,0.85)';
-  c.shadowBlur = 4;
-  c.font = TITLE_FONT;
-  c.fillStyle = '#ffffff';
   const dots = view.mood === 'working' ? '.'.repeat(Math.floor(t * 2.5) % 4) : '';
-  const title = view.title + dots;
-  c.fillText(title, TEXT_X, TEXT_Y);
-  const titleW = view.mood === 'working' ? c.measureText(`${view.title}...`).width : c.measureText(title).width;
-  const detailX = TEXT_X + titleW + 10;
+  const hasProject = view.project !== '';
+  c.font = TITLE_FONT;
+  const titleW = c.measureText(view.mood === 'working' ? `${view.title}...` : view.title).width;
   c.font = DETAIL_FONT;
-  c.fillStyle = 'rgba(255,255,255,0.8)';
-  const detail = fitText(view.detail, W - 8 - detailX);
-  c.fillText(detail, detailX, TEXT_Y + 0.5);
-  textBox = { x: TEXT_X, y: TEXT_Y - 12, w: detailX + c.measureText(detail).width - TEXT_X, h: 24 };
+  const maxContent = pillGeometry(1e6, hasProject).w - 2 * PILL_PAD_X;
+  const detail = fitText(view.detail, maxContent - titleW - 10);
+  const detailW = c.measureText(detail).width;
+  if (hasProject) { c.font = PROJECT_FONT; }
+  const projW = hasProject ? c.measureText(fitText(view.project, maxContent)).width : 0;
+  const box = pillGeometry(Math.max(titleW + 10 + detailW, projW), hasProject);
+  drawPill(box);
+  textBox = box;
+  const x = box.x + PILL_PAD_X;
+  let y = box.y + PILL_PAD_Y;
+  if (hasProject) {
+    c.font = PROJECT_FONT;
+    c.fillStyle = p.muted;
+    c.fillText(fitText(view.project, maxContent), x, y + 7.5);
+    y += 15;
+  }
+  c.font = TITLE_FONT;
+  c.fillStyle = p.text;
+  c.fillText(view.title + dots, x, y + 11);
+  c.font = DETAIL_FONT;
+  c.fillStyle = p.muted;
+  c.fillText(detail, x + titleW + 10, y + 11.5);
+  y += 22 + 4;
+  const innerW = box.w - 2 * PILL_PAD_X;
+  view.usage.slice(0, 2).forEach((b, i) => drawBar(x, y + i * 17, innerW, b));
   c.restore();
 }
 
@@ -82,16 +145,13 @@ function drawBubble(): void {
   c.font = BUBBLE_FONT;
   const lines = wrapText((s) => c.measureText(s).width, view.full, 380, 5);
   const lineH = 18;
-  const w = Math.max(...lines.map((l) => c.measureText(l).width)) + 20;
-  const h = lines.length * lineH + 14;
-  const box: Box = { x: 8, y: STRIP.y - 6 - h, w, h };
-  c.fillStyle = 'rgba(24,24,24,0.94)';
-  c.beginPath();
-  c.roundRect(box.x, box.y, box.w, box.h, 8);
-  c.fill();
-  c.fillStyle = '#ffffff';
+  const w = Math.max(...lines.map((l) => c.measureText(l).width)) + 2 * PILL_PAD_X;
+  const h = lines.length * lineH + 2 * PILL_PAD_Y;
+  const box: Box = { x: 8, y: textBox.y - 8 - h, w, h };
+  drawPill(box);
+  c.fillStyle = pal().text;
   c.textBaseline = 'top';
-  lines.forEach((l, i) => c.fillText(l, box.x + 10, box.y + 7 + i * lineH));
+  lines.forEach((l, i) => c.fillText(l, box.x + PILL_PAD_X, box.y + PILL_PAD_Y + i * lineH));
   bubbleBox = box;
   c.restore();
 }

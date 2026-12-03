@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inside, shouldShowBadge, wrapText, WINDOW_H, WINDOW_W, PET_BOX } from '../../src/renderer/layout';
+import { inside, pillGeometry, PILL_MIN_W, shouldShowBadge, wrapText, WINDOW_H, WINDOW_W, PET_BOX } from '../../src/renderer/layout';
 import { PET_RECT, WINDOW_SIZE } from '../../src/main/settings';
 
 const measure = (s: string) => s.length * 10;
@@ -52,5 +52,20 @@ describe('shouldShowBadge', () => {
   });
   it('hides the badge for a single session even on hover', () => {
     expect(shouldShowBadge(1, true)).toBe(false);
+  });
+});
+
+describe('pillGeometry', () => {
+  it('anchors the pill above the window bottom, taller with a project line', () => {
+    const a = pillGeometry(300, true);
+    const b = pillGeometry(300, false);
+    expect(a.h).toBeGreaterThan(b.h);
+    expect(a.y + a.h).toBe(b.y + b.h);
+    expect(a.y + a.h).toBeLessThanOrEqual(WINDOW_H);
+  });
+  it('keeps the pill inside the window and at least the bar width', () => {
+    const big = pillGeometry(5000, true);
+    expect(big.x + big.w).toBeLessThanOrEqual(WINDOW_W);
+    expect(pillGeometry(10, true).w).toBeGreaterThanOrEqual(PILL_MIN_W);
   });
 });
