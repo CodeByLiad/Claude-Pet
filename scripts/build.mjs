@@ -12,6 +12,7 @@ const targets = [
   { entryPoints: ['src/hook/index.ts'], outfile: 'dist/hook.js', platform: 'node', format: 'cjs', target: 'node20' },
   { entryPoints: ['src/statusline/index.ts'], outfile: 'dist/statusline.js', platform: 'node', format: 'cjs', target: 'node20' },
   { entryPoints: ['src/setup/index.ts'], outfile: 'dist/setup.js', platform: 'node', format: 'cjs', target: 'node20', external: ['electron'] },
+  { entryPoints: ['scripts/shots/index.ts'], outfile: 'dist/shots.js', platform: 'node', format: 'cjs', target: 'node20', external: ['electron'] },
 ];
 for (const t of targets) {
   if (existsSync(t.entryPoints[0])) await build({ ...common, ...t });

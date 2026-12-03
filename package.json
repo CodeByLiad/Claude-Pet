@@ -10,6 +10,7 @@
     "start": "npm run build && electron .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
+    "shots": "npm run build && electron dist/shots.js",
     "setup": "npm run build && node dist/setup.js"
   },
   "dependencies": {
@@ -19,9 +20,10 @@
     "@types/node": "^22.10.0",
     "electron": "^45.6.0",
     "esbuild": "^0.28.2",
+    "gifenc": "^1.0.3",
     "typescript": "^5.6.3",
-    "vitest": "^5.1.2",
-    "vite": "^8.4.1"
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
   },
   "allowScripts": {
     "electron": true,
