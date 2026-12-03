@@ -1,3 +1,4 @@
+import { truncateText } from './text';
 import type { PetState, PetView, SessionRecord } from './types';
 
 export const SPINNER_VERBS = [
@@ -29,9 +30,7 @@ export function actionText(tool: string, detail: string): string {
   return tool.startsWith('mcp__') ? 'Using a tool' : tool;
 }
 
-export function truncate(text: string, max: number): string {
-  return text.length > max ? text.slice(0, Math.max(0, max - 1)) + '…' : text;
-}
+export const truncate = truncateText;
 
 export function stateLabel(state: PetState): string {
   return { ready: 'Ready', working: 'Working', waiting: 'Needs you', done: 'Done' }[state];

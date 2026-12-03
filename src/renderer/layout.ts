@@ -33,28 +33,41 @@ export function wrapText(measure: (s: string) => number, text: string, maxWidth:
 
 // Window and pet geometry. Must equal WINDOW_SIZE and PET_RECT in src/main/settings.ts;
 // tests/renderer/layout.test.ts enforces that. The renderer must not import settings.ts (it pulls in node:fs).
+// PET_BOX is the card's footprint (minimum width, with project line) and anchors window placement.
 export const WINDOW_W = 560;
 export const WINDOW_H = 260;
-export const PET_BOX: Box = { x: 0, y: 200, w: 130, h: 60 };
+export const PET_BOX: Box = { x: 4, y: 160, w: 404, h: 96 };
 
 // The "N sessions" badge is shown only while the pet is hovered, together with the bubble.
 export function shouldShowBadge(sessionCount: number, hovered: boolean): boolean {
   return hovered && sessionCount >= 2;
 }
 
-// The status pill: solid rounded box right of the mascot. Content width is the widest text line, never below PILL_MIN_W.
-export const PILL_X = 138;
-export const PILL_PAD_X = 12;
-export const PILL_PAD_Y = 8;
-export const PILL_MIN_W = 280;
-export const PILL_BOTTOM = WINDOW_H - 6;
+// One solid rounded card: mascot on the left, text on the right.
+export const CARD_X = 4;
+export const CARD_PAD_X = 12;
+export const CARD_PAD_Y = 8;
+export const MASCOT_W = 116;   // fixed mascot area, same in every mood
+export const MASCOT_H = 60;
+export const MASCOT_GAP = 8;
+export const MASCOT_OX = 6;    // mascot unit 0 sits this far right of the area's left edge
+export const MASCOT_SCALE = 60 / 110;   // fixed pixel scale for the mascot body in every mood
+export const CARD_MIN_W = CARD_PAD_X + MASCOT_W + MASCOT_GAP + 256 + CARD_PAD_X;
+export const CARD_BOTTOM = WINDOW_H - 6;
 const PROJECT_H = 15;
 const TITLE_H = 22;
 const BARS_H = 2 * 17 + 4;
 
-export function pillGeometry(contentW: number, hasProject: boolean): Box {
-  const h = PILL_PAD_Y * 2 + (hasProject ? PROJECT_H : 0) + TITLE_H + BARS_H;
-  const maxW = WINDOW_W - 8 - PILL_X;
-  const w = Math.min(maxW, Math.max(PILL_MIN_W, Math.ceil(contentW) + 2 * PILL_PAD_X));
-  return { x: PILL_X, y: PILL_BOTTOM - h, w, h };
+export interface CardGeometry { card: Box; mascot: Box; textX: number; textY: number; textMaxW: number }
+
+export function cardGeometry(contentW: number, hasProject: boolean): CardGeometry {
+  const h = CARD_PAD_Y * 2 + (hasProject ? PROJECT_H : 0) + TITLE_H + BARS_H;
+  const maxW = WINDOW_W - 8 - CARD_X;
+  const lead = CARD_PAD_X + MASCOT_W + MASCOT_GAP;
+  const w = Math.min(maxW, Math.max(CARD_MIN_W, Math.ceil(contentW) + lead + CARD_PAD_X));
+  const y = CARD_BOTTOM - h;
+  const card: Box = { x: CARD_X, y, w, h };
+  const mascot: Box = { x: CARD_X + CARD_PAD_X, y: y + (h - MASCOT_H) / 2, w: MASCOT_W, h: MASCOT_H };
+  const textX = CARD_X + lead;
+  return { card, mascot, textX, textY: y + CARD_PAD_Y, textMaxW: card.x + card.w - CARD_PAD_X - textX };
 }

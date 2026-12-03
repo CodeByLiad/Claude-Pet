@@ -1,3 +1,4 @@
+import { truncateText } from './text';
 import type { HookInput, PetState, SessionContext, SessionRecord } from './types';
 
 const STATES: PetState[] = ['ready', 'working', 'waiting', 'done'];
@@ -19,7 +20,7 @@ export function stateForEvent(event: string, input: HookInput): PetState | 'end'
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 const baseName = (p: string): string => p.split(/[\\/]/).filter(Boolean).pop() ?? '';
-const cap = (s: string): string => (s.length > MAX_DETAIL ? s.slice(0, MAX_DETAIL - 1) + '…' : s);
+export const capDetail = (s: string): string => truncateText(s, MAX_DETAIL);
 
 export function describeTool(tool: string, input: Record<string, unknown> | undefined): string {
   const i = input ?? {};
@@ -38,7 +39,7 @@ export function describeTool(tool: string, input: Record<string, unknown> | unde
     case 'Task': case 'Agent':
       d = str(i.description); break;
   }
-  return cap(d.trim());
+  return capDetail(d.trim());
 }
 
 export function buildRequest(tool: string, detail: string, message: string | undefined): string {

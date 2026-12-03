@@ -1,10 +1,10 @@
-import { render } from './mascot';
+import { renderFixed } from './mascot';
 import { dragOnLeave, dragOnMove, type PointerState } from './pointer';
-import { inside, pillGeometry, shouldShowBadge, wrapText, PET_BOX as PET, PILL_PAD_X, PILL_PAD_Y, WINDOW_H as H, WINDOW_W as W, type Box } from './layout';
+import { inside, cardGeometry, shouldShowBadge, wrapText, CARD_PAD_X, CARD_PAD_Y, MASCOT_OX, MASCOT_SCALE, WINDOW_H as H, WINDOW_W as W, type Box } from './layout';
+import { fitToWidth } from '../shared/text';
 import { ACCENT, PALETTES, type Palette } from '../shared/theme';
 import type { PetFrame, PetState } from '../shared/types';
 
-const STRIP: Box = { x: 0, y: H - 60, w: W, h: 60 };  // the mascot row, bottom of the window
 const FONT = '"Segoe UI", -apple-system, "SF Pro Text", system-ui, sans-serif';
 const PROJECT_FONT = `500 11px ${FONT}`;
 const TITLE_FONT = `600 15px ${FONT}`;
@@ -19,10 +19,10 @@ const MOOD: Record<PetState, 'idle' | 'working' | 'waiting' | 'done'> = { ready:
 
 const canvas = document.getElementById('pet') as HTMLCanvasElement;
 const c = canvas.getContext('2d')!;
-let view: PetFrame = { mood: 'ready', title: 'Ready', detail: 'Waiting for your prompt', full: 'Ready · Waiting for your prompt', since: Date.now(), sessionCount: 0, project: '', theme: 'dark', usage: [] };
+let view: PetFrame = { mood: 'ready', title: 'Ready', detail: 'Waiting for your prompt', full: 'Ready \u00b7 Waiting for your prompt', since: Date.now(), sessionCount: 0, project: '', theme: 'dark', usage: [] };
 let hovered = false;
 let interactive = false;
-let textBox: Box = { x: 0, y: 0, w: 0, h: 0 };   // the pill
+let cardBox: Box = cardGeometry(0, false).card;   // the whole card (mascot and text)
 let bubbleBox: Box | null = null;
 
 function pal(): Palette { return PALETTES[view.theme] ?? PALETTES.dark; }
@@ -36,10 +36,7 @@ function resize(): void {
 }
 
 function fitText(text: string, maxW: number): string {
-  if (c.measureText(text).width <= maxW) return text;
-  let s = text;
-  while (s.length && c.measureText(`${s}…`).width > maxW) s = s.slice(0, -1);
-  return `${s}…`;
+  return fitToWidth((t) => c.measureText(t).width, text, maxW);
 }
 
 // A solid, fully opaque rounded box with a 1px border and a soft shadow.
@@ -93,20 +90,23 @@ function drawStatus(t: number): void {
   c.font = TITLE_FONT;
   const titleW = c.measureText(view.mood === 'working' ? `${view.title}...` : view.title).width;
   c.font = DETAIL_FONT;
-  const maxContent = pillGeometry(1e6, hasProject).w - 2 * PILL_PAD_X;
+  const maxContent = cardGeometry(1e6, hasProject).textMaxW;
   const detail = fitText(view.detail, maxContent - titleW - 10);
   const detailW = c.measureText(detail).width;
-  if (hasProject) { c.font = PROJECT_FONT; }
-  const projW = hasProject ? c.measureText(fitText(view.project, maxContent)).width : 0;
-  const box = pillGeometry(Math.max(titleW + 10 + detailW, projW), hasProject);
-  drawPill(box);
-  textBox = box;
-  const x = box.x + PILL_PAD_X;
-  let y = box.y + PILL_PAD_Y;
+  c.font = PROJECT_FONT;
+  const project = hasProject ? fitText(view.project, maxContent) : '';
+  const projW = hasProject ? c.measureText(project).width : 0;
+  const g = cardGeometry(Math.max(titleW + 10 + detailW, projW), hasProject);
+  drawPill(g.card);
+  cardBox = g.card;
+  renderFixed(c, g.mascot, { mood: MOOD[view.mood], t }, MASCOT_SCALE, MASCOT_OX,
+    { x: g.card.x + 1, y: 0, w: g.card.w - 2, h: g.card.y + g.card.h - 1 });
+  const x = g.textX;
+  let y = g.textY;
   if (hasProject) {
     c.font = PROJECT_FONT;
     c.fillStyle = p.muted;
-    c.fillText(fitText(view.project, maxContent), x, y + 7.5);
+    c.fillText(project, x, y + 7.5);
     y += 15;
   }
   c.font = TITLE_FONT;
@@ -116,15 +116,14 @@ function drawStatus(t: number): void {
   c.fillStyle = p.muted;
   c.fillText(detail, x + titleW + 10, y + 11.5);
   y += 22 + 4;
-  const innerW = box.w - 2 * PILL_PAD_X;
-  view.usage.slice(0, 2).forEach((b, i) => drawBar(x, y + i * 17, innerW, b));
+  view.usage.slice(0, 2).forEach((b, i) => drawBar(x, y + i * 17, g.textMaxW, b));
   c.restore();
 }
 
 function drawBadge(): void {
   if (!shouldShowBadge(view.sessionCount, hovered)) return;
-  const x = 80;
-  const y = STRIP.y + 6;
+  const x = cardBox.x + 8;
+  const y = cardBox.y + 8;
   c.save();
   c.fillStyle = CLAY;
   c.beginPath();
@@ -145,13 +144,13 @@ function drawBubble(): void {
   c.font = BUBBLE_FONT;
   const lines = wrapText((s) => c.measureText(s).width, view.full, 380, 5);
   const lineH = 18;
-  const w = Math.max(...lines.map((l) => c.measureText(l).width)) + 2 * PILL_PAD_X;
-  const h = lines.length * lineH + 2 * PILL_PAD_Y;
-  const box: Box = { x: 8, y: textBox.y - 8 - h, w, h };
+  const w = Math.max(...lines.map((l) => c.measureText(l).width)) + 2 * CARD_PAD_X;
+  const h = lines.length * lineH + 2 * CARD_PAD_Y;
+  const box: Box = { x: 8, y: cardBox.y - 8 - h, w, h };
   drawPill(box);
   c.fillStyle = pal().text;
   c.textBaseline = 'top';
-  lines.forEach((l, i) => c.fillText(l, box.x + PILL_PAD_X, box.y + PILL_PAD_Y + i * lineH));
+  lines.forEach((l, i) => c.fillText(l, box.x + CARD_PAD_X, box.y + CARD_PAD_Y + i * lineH));
   bubbleBox = box;
   c.restore();
 }
@@ -161,7 +160,6 @@ function frame(): void {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.clearRect(0, 0, W, H);
   const t = Math.max(0, (Date.now() - view.since) / 1000);
-  render(c, STRIP, { mood: MOOD[view.mood], t }, false);
   drawStatus(t);
   drawBadge();
   drawBubble();
@@ -169,7 +167,7 @@ function frame(): void {
 }
 
 function overContent(x: number, y: number): boolean {
-  return inside(x, y, PET) || inside(x, y, textBox) || (bubbleBox !== null && inside(x, y, bubbleBox));
+  return inside(x, y, cardBox) || (bubbleBox !== null && inside(x, y, bubbleBox));
 }
 
 // Pointer: the window ignores the mouse (clicks pass through) except over the mascot, text or bubble.
@@ -204,7 +202,7 @@ window.addEventListener('mouseup', (e) => {
   const wasDragging = ptr.dragging;
   ptr = { down: false, dragging: false };
   if (wasDragging) { window.pet.dragEnd(); return; }
-  if (inside(e.clientX, e.clientY, PET) || inside(e.clientX, e.clientY, textBox)) window.pet.click();
+  if (inside(e.clientX, e.clientY, cardBox)) window.pet.click();
 });
 window.addEventListener('mouseleave', (e) => {
   const r = dragOnLeave(ptr, e.buttons);

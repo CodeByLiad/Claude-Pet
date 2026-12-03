@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inside, pillGeometry, PILL_MIN_W, shouldShowBadge, wrapText, WINDOW_H, WINDOW_W, PET_BOX } from '../../src/renderer/layout';
+import { inside, cardGeometry, CARD_MIN_W, MASCOT_SCALE, shouldShowBadge, wrapText, WINDOW_H, WINDOW_W, PET_BOX } from '../../src/renderer/layout';
 import { PET_RECT, WINDOW_SIZE } from '../../src/main/settings';
 
 const measure = (s: string) => s.length * 10;
@@ -55,17 +55,42 @@ describe('shouldShowBadge', () => {
   });
 });
 
-describe('pillGeometry', () => {
-  it('anchors the pill above the window bottom, taller with a project line', () => {
-    const a = pillGeometry(300, true);
-    const b = pillGeometry(300, false);
-    expect(a.h).toBeGreaterThan(b.h);
-    expect(a.y + a.h).toBe(b.y + b.h);
-    expect(a.y + a.h).toBeLessThanOrEqual(WINDOW_H);
+describe('cardGeometry', () => {
+  it('anchors the card above the window bottom, taller with a project line', () => {
+    const a = cardGeometry(300, true);
+    const b = cardGeometry(300, false);
+    expect(a.card.h).toBeGreaterThan(b.card.h);
+    expect(a.card.y + a.card.h).toBe(b.card.y + b.card.h);
+    expect(a.card.y + a.card.h).toBeLessThanOrEqual(WINDOW_H);
   });
-  it('keeps the pill inside the window and at least the bar width', () => {
-    const big = pillGeometry(5000, true);
-    expect(big.x + big.w).toBeLessThanOrEqual(WINDOW_W);
-    expect(pillGeometry(10, true).w).toBeGreaterThanOrEqual(PILL_MIN_W);
+  it('keeps the card inside the window and at least the minimum width', () => {
+    const big = cardGeometry(5000, true);
+    expect(big.card.x).toBeGreaterThanOrEqual(0);
+    expect(big.card.x + big.card.w).toBeLessThanOrEqual(WINDOW_W);
+    expect(cardGeometry(10, true).card.w).toBeGreaterThanOrEqual(CARD_MIN_W);
+    expect(cardGeometry(10, true).textMaxW).toBeGreaterThan(0);
+  });
+  it('centres the mascot vertically inside the card, left of the text', () => {
+    for (const hasProject of [true, false]) {
+      const g = cardGeometry(300, hasProject);
+      expect(g.mascot.y - g.card.y).toBe(g.card.y + g.card.h - (g.mascot.y + g.mascot.h));
+      expect(g.mascot.x).toBeGreaterThanOrEqual(g.card.x + 8);
+      expect(g.mascot.x + g.mascot.w).toBeLessThanOrEqual(g.textX);
+      expect(g.textX + g.textMaxW).toBeLessThanOrEqual(g.card.x + g.card.w);
+    }
+  });
+  it('fits the card inside the pinned pet box for any content', () => {
+    for (const w of [10, 300, 5000]) for (const p of [true, false]) {
+      const c = cardGeometry(w, p).card;
+      expect(c.x).toBeGreaterThanOrEqual(PET_BOX.x);
+      expect(c.y).toBeGreaterThanOrEqual(PET_BOX.y);
+      expect(c.y + c.h).toBeLessThanOrEqual(PET_BOX.y + PET_BOX.h);
+    }
+  });
+});
+
+describe('mascot scale', () => {
+  it('is one fixed scale for every mood', () => {
+    expect(MASCOT_SCALE).toBeCloseTo(60 / 110, 5);
   });
 });

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_SETTINGS, PET_RECT, WINDOW_SIZE, defaultPosition, loadSettings, placeWindow, saveSettings } from '../../src/main/settings';
+import { DEFAULT_SETTINGS, anchorOf, windowAt, PET_RECT, WINDOW_SIZE, defaultPosition, loadSettings, placeWindow, saveSettings } from '../../src/main/settings';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'pet-settings-')); });
@@ -21,7 +21,7 @@ describe('settings file', () => {
     saveSettings(f, { x: 10, y: 20, summaries: false, theme: 'light' });
     expect(loadSettings(f)).toEqual({ x: 10, y: 20, summaries: false, theme: 'light' });
     writeFileSync(f, JSON.stringify({ x: 'a', y: 5, summaries: 'yes', theme: 'blue' }));
-    expect(loadSettings(f)).toEqual({ x: null, y: 5, summaries: true, theme: 'dark' });
+    expect(loadSettings(f)).toEqual({ x: null, y: 265, summaries: true, theme: 'dark' });
   });
   it('takes the first-run theme from the system, and a saved theme wins', () => {
     expect(loadSettings(join(dir, 'none.json'), 'light').theme).toBe('light');
@@ -39,15 +39,33 @@ describe('placement', () => {
     expect(defaultPosition(primary)).toEqual({ x: 1920 - WINDOW_SIZE.width - 16, y: 1040 - WINDOW_SIZE.height - 16 });
   });
   it('keeps a saved position whose mascot is on a screen', () => {
-    expect(placeWindow({ x: 100, y: 100 }, [primary], primary)).toEqual({ x: 100, y: 100 });
+    expect(placeWindow({ x: 100, y: 100 }, [primary], primary)).toEqual(windowAt({ x: 100, y: 100 }));
   });
   it('accepts a position on a second monitor', () => {
     const second = { x: 1920, y: 0, width: 1920, height: 1080 };
-    expect(placeWindow({ x: 2500, y: 300 }, [primary, second], primary)).toEqual({ x: 2500, y: 300 });
+    expect(placeWindow({ x: 2500, y: 300 }, [primary, second], primary)).toEqual(windowAt({ x: 2500, y: 300 }));
   });
   it('falls back to the default when the saved monitor is gone', () => {
     expect(placeWindow({ x: 2500, y: 300 }, [primary], primary)).toEqual(defaultPosition(primary));
     expect(placeWindow(null, [primary], primary)).toEqual(defaultPosition(primary));
+  });
+});
+
+describe('saved anchor', () => {
+  it('round-trips a card anchor and converts it to a window position', () => {
+    const a = anchorOf({ x: 300, y: 400 });
+    expect(windowAt(a)).toEqual({ x: 300, y: 400 });
+    expect(a.y).toBe(400 + PET_RECT.y + PET_RECT.height);
+  });
+  it('migrates an old saved window corner to the same on-screen bottom-left', () => {
+    const f = join(dir, 'old.json');
+    writeFileSync(f, JSON.stringify({ x: 100, y: 200, summaries: true, theme: 'dark' }));
+    expect(loadSettings(f)).toMatchObject({ x: 100, y: 460 });
+  });
+  it('does not migrate twice', () => {
+    const f = join(dir, 's.json');
+    saveSettings(f, { x: 100, y: 460, summaries: true, theme: 'dark' });
+    expect(loadSettings(f)).toMatchObject({ x: 100, y: 460 });
   });
 });
 

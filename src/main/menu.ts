@@ -9,6 +9,7 @@ export const MENU_W = 300;
 export const MENU_MARGIN = 12;
 export const ROW_H = 28;
 const PAD = 6;
+const BORDER = 1;
 const SEP_H = 9;
 const FIXED_ROWS = 4; // AI summaries, Theme, Hide, Quit
 const SEPARATORS = 2;
@@ -16,7 +17,7 @@ export const MAX_MENU_SESSIONS = 8;
 
 export function menuHeight(sessionCount: number): number {
   const rows = Math.max(1, Math.min(sessionCount, MAX_MENU_SESSIONS));
-  return PAD * 2 + (rows + FIXED_ROWS) * ROW_H + SEPARATORS * SEP_H + MENU_MARGIN * 2;
+  return (PAD + BORDER) * 2 + (rows + FIXED_ROWS) * ROW_H + SEPARATORS * SEP_H + MENU_MARGIN * 2;
 }
 
 // Puts the panel's corner at the cursor, flips it to the other side of the cursor when it would

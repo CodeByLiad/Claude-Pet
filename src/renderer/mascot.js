@@ -226,6 +226,17 @@ export function render(c, bounds, scene, compact) {
   c.restore();
 }
 
+// Fixed-scale render: the body is drawn at `scale` in every mood. Unit (0, viewTop) maps to (area.x + ox, area.y),
+// so the ground sits at the same place for all moods. Props are clipped to `clip`, never used to rescale.
+export function renderFixed(c, area, scene, scale, ox, clip) {
+  c.save();
+  c.beginPath(); c.rect(clip.x, clip.y, clip.w, clip.h); c.clip();
+  c.translate(area.x + ox, area.y - G.viewTop * scale);
+  c.scale(scale, scale);
+  drawStage(c, scene, false);
+  c.restore();
+}
+
 function drawStage(c, sc, compact) {
   const t = sc.t;
   switch (sc.mood) {

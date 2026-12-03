@@ -14,7 +14,7 @@ import { isFinitePoint, isInteractiveArg, savedPosition } from './guards';
 import { jumpTo } from './jump';
 import { MENU_W, buildMenuModel, menuHeight, menuPosition, validSessionId } from './menu';
 import { SessionWatcher } from './sessions';
-import { WINDOW_SIZE, loadSettings, placeWindow, saveSettings, type PetSettings } from './settings';
+import { WINDOW_SIZE, anchorOf, loadSettings, placeWindow, saveSettings, type PetSettings } from './settings';
 import { SummaryCache, summaryKey } from './summary/cache';
 import { SingleFlight } from './summary/flight';
 import { ReadRetries } from './summary/retries';
@@ -148,7 +148,7 @@ function showMenu(): void {
     m.show();
     m.focus();
   });
-  void m.loadFile(join(__dirname, 'menu.html'));
+  m.loadFile(join(__dirname, 'menu.html')).catch(() => { /* closed mid-load */ });
 }
 
 // Menu messages count only when they come from the open menu window itself.
@@ -169,7 +169,7 @@ const drag = new DragController({
     return { x, y };
   },
   move: (x, y) => { if (isFinitePoint({ x, y })) win?.setPosition(x, y); },
-  saved: (p) => { settings.x = p.x; settings.y = p.y; persist(); },
+  saved: (p) => { const a = anchorOf(p); settings.x = a.x; settings.y = a.y; persist(); },
 });
 
 function createWindow(): void {
@@ -190,19 +190,27 @@ function createWindow(): void {
   // A drag ends on drag-end (mouseup, or a move with the button already up), not on blur.
   win.on('closed', () => { win = null; });
   win.once('ready-to-show', () => { win?.showInactive(); guard('refresh', refresh); });
-  void win.loadFile(join(__dirname, 'index.html'));
+  win.loadFile(join(__dirname, 'index.html')).catch(() => { /* closed mid-load */ });
+}
+
+// Pet messages count only when they come from the pet window itself.
+function onPet(channel: string, fn: (arg: unknown) => void): void {
+  ipcMain.on(channel, (e: IpcMainEvent, arg: unknown) => guard(channel, () => {
+    if (!win || win.isDestroyed() || e.sender !== win.webContents) return;
+    fn(arg);
+  }));
 }
 
 function registerIpc(): void {
-  ipcMain.on('interactive', (_e, on: unknown) => guard('interactive', () => {
+  onPet('interactive', (on) => {
     if (!isInteractiveArg(on)) return;
     win?.setIgnoreMouseEvents(!on, { forward: true });
-  }));
-  ipcMain.on('drag-start', () => guard('drag-start', () => drag.start()));
-  ipcMain.on('drag-move', () => guard('drag-move', () => drag.move()));
-  ipcMain.on('drag-end', () => guard('drag-end', () => drag.end()));
-  ipcMain.on('click', () => guard('click', () => { if (top) jump(top); }));
-  ipcMain.on('menu', (e) => guard('menu', () => { if (win && e.sender === win.webContents) showMenu(); }));
+  });
+  onPet('drag-start', () => drag.start());
+  onPet('drag-move', () => drag.move());
+  onPet('drag-end', () => drag.end());
+  onPet('click', () => { if (top) jump(top); });
+  onPet('menu', () => showMenu());
   onMenu('menu-jump', (id) => { const s = validSessionId(id, live); if (s) jump(s); });
   onMenu('menu-summaries', () => { settings.summaries = !settings.summaries; persist(); refresh(); });
   onMenu('menu-theme', (t) => { if (!isTheme(t)) return; settings.theme = t; persist(); refresh(); });
