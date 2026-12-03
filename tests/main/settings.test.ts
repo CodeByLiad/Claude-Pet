@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_SETTINGS, anchorOf, windowAt, PET_RECT, WINDOW_SIZE, defaultPosition, loadSettings, placeWindow, saveSettings } from '../../src/main/settings';
+import { DEFAULT_SETTINGS, anchorOf, windowAt, PET_RECT, WINDOW_SIZE, defaultPosition, loadSettings, placeWindow, saveSettings, clampCard } from '../../src/main/settings';
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'pet-settings-')); });
@@ -48,6 +48,57 @@ describe('placement', () => {
   it('falls back to the default when the saved monitor is gone', () => {
     expect(placeWindow({ x: 2500, y: 300 }, [primary], primary)).toEqual(defaultPosition(primary));
     expect(placeWindow(null, [primary], primary)).toEqual(defaultPosition(primary));
+  });
+  it('pulls a saved card that hangs off the right edge back inside the screen', () => {
+    // Window x 1800 puts the card at x 1804..2208 on a 1920-wide screen; it must come back to the edge.
+    expect(placeWindow(anchorOf({ x: 1800, y: 100 }), [primary], primary)).toEqual({ x: 1512, y: 100 });
+  });
+  it('pulls a saved card that hangs off the bottom edge back inside the screen', () => {
+    expect(placeWindow(anchorOf({ x: 100, y: 800 }), [primary], primary)).toEqual({ x: 100, y: 784 });
+  });
+});
+
+describe('clampCard', () => {
+  // Card top-left = window + (4, 160); card is 404 x 96. On 1920 x 1040 the window must stay within
+  // x in [-4, 1512] and y in [-160, 784].
+  const screen = { x: 0, y: 0, width: 1920, height: 1040 };
+
+  it('leaves a position that is already inside unchanged', () => {
+    expect(clampCard({ x: 100, y: 100 }, screen)).toEqual({ x: 100, y: 100 });
+    expect(clampCard({ x: 1512, y: 784 }, screen)).toEqual({ x: 1512, y: 784 });
+  });
+  it('keeps a card that exactly touches an edge unchanged', () => {
+    expect(clampCard({ x: -4, y: 100 }, screen)).toEqual({ x: -4, y: 100 });
+    expect(clampCard({ x: 100, y: -160 }, screen)).toEqual({ x: 100, y: -160 });
+  });
+  it('clamps at the left edge', () => {
+    expect(clampCard({ x: -50, y: 100 }, screen)).toEqual({ x: -4, y: 100 });
+  });
+  it('clamps at the right edge', () => {
+    expect(clampCard({ x: 2000, y: 100 }, screen)).toEqual({ x: 1512, y: 100 });
+  });
+  it('clamps at the top edge', () => {
+    expect(clampCard({ x: 100, y: -500 }, screen)).toEqual({ x: 100, y: -160 });
+  });
+  it('clamps at the bottom edge', () => {
+    expect(clampCard({ x: 100, y: 900 }, screen)).toEqual({ x: 100, y: 784 });
+  });
+  it('clamps both axes at each corner', () => {
+    expect(clampCard({ x: -999, y: -999 }, screen)).toEqual({ x: -4, y: -160 });
+    expect(clampCard({ x: 9999, y: -999 }, screen)).toEqual({ x: 1512, y: -160 });
+    expect(clampCard({ x: -999, y: 9999 }, screen)).toEqual({ x: -4, y: 784 });
+    expect(clampCard({ x: 9999, y: 9999 }, screen)).toEqual({ x: 1512, y: 784 });
+  });
+  it('clamps to a second monitor that sits at a negative x', () => {
+    const left = { x: -1920, y: 0, width: 1920, height: 1080 };
+    // Card x range on this screen: -1924 (left) to -408 (right).
+    expect(clampCard({ x: -2500, y: 100 }, left)).toEqual({ x: -1924, y: 100 });
+    expect(clampCard({ x: -100, y: 100 }, left)).toEqual({ x: -408, y: 100 });
+    expect(clampCard({ x: -1000, y: 100 }, left)).toEqual({ x: -1000, y: 100 });
+  });
+  it('keeps the top-left of the card visible when the card is larger than the work area', () => {
+    const tiny = { x: 0, y: 0, width: 100, height: 50 };
+    expect(clampCard({ x: 500, y: 500 }, tiny)).toEqual({ x: -4, y: -160 });
   });
 });
 

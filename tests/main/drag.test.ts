@@ -8,6 +8,7 @@ function rig(over: Partial<DragDeps> = {}) {
     position: () => state.pos,
     move: vi.fn((x: number, y: number) => { state.pos = { x, y }; }),
     saved: vi.fn(),
+    workArea: vi.fn(() => ({ x: 0, y: 0, width: 1920, height: 1040 })),
     ...over,
   };
   return { state, deps, drag: new DragController(deps) };
@@ -64,6 +65,35 @@ describe('DragController', () => {
     expect(deps.move).toHaveBeenLastCalledWith(100, 70);
     expect(deps.saved).toHaveBeenCalledTimes(1);
     expect(deps.saved).toHaveBeenCalledWith({ x: 100, y: 70 });
+  });
+
+  it('stops the card at the right screen edge when dragged past it', () => {
+    const { state, deps, drag } = rig({ workArea: vi.fn(() => ({ x: 0, y: 0, width: 1000, height: 800 })) });
+    drag.start();
+    state.cursor = { x: 900, y: 100 };
+    drag.move();
+    // Card right edge = window x + 4 + 404 must not pass 1000, so window x stops at 592.
+    expect(deps.move).toHaveBeenLastCalledWith(592, 50);
+    state.cursor = { x: 1500, y: 100 };
+    drag.move();
+    expect(deps.move).toHaveBeenLastCalledWith(592, 50);
+  });
+
+  it('looks up the work area of the display nearest the cursor', () => {
+    const { state, deps, drag } = rig();
+    drag.start();
+    state.cursor = { x: 300, y: 120 };
+    drag.move();
+    expect(deps.workArea).toHaveBeenLastCalledWith({ x: 300, y: 120 });
+  });
+
+  it('clamps the saved position to the work area', () => {
+    const { state, deps, drag } = rig();
+    drag.start();
+    state.pos = { x: -500, y: 50 };
+    drag.end();
+    // Card left edge = window x + 4 must not pass 0, so the saved window x is -4.
+    expect(deps.saved).toHaveBeenCalledWith({ x: -4, y: 50 });
   });
 
   it('does not save or move when the cursor is not a finite point', () => {

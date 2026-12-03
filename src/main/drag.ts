@@ -1,10 +1,13 @@
 import { isFinitePoint, type Point } from './guards';
+import { clampCard, type Rect } from './settings';
 
 export interface DragDeps {
   cursor: () => Point;
   position: () => Point;
   move: (x: number, y: number) => void;
   saved: (p: Point) => void;
+  // Work area of the display nearest the given point (the cursor during a drag).
+  workArea: (at: Point) => Rect;
 }
 
 // A drag lasts from drag-start to drag-end. The renderer sends drag-end on mouseup, and when a move arrives
@@ -28,13 +31,17 @@ export class DragController {
     if (!this.active) return;
     const c = this.deps.cursor();
     if (!isFinitePoint(c)) return;
-    this.deps.move(c.x - this.offset.x, c.y - this.offset.y);
+    // Every move keeps the visible card inside the work area of the display under the cursor.
+    const p = clampCard({ x: c.x - this.offset.x, y: c.y - this.offset.y }, this.deps.workArea(c));
+    this.deps.move(p.x, p.y);
   }
 
   end(): void {
     if (!this.active) return;
     this.active = false;
     const p = this.deps.position();
-    if (isFinitePoint(p)) this.deps.saved(p);
+    if (!isFinitePoint(p)) return;
+    const c = this.deps.cursor();
+    this.deps.saved(clampCard(p, this.deps.workArea(isFinitePoint(c) ? c : p)));
   }
 }

@@ -42,14 +42,37 @@ export function defaultPosition(primary: Rect): { x: number; y: number } {
   return { x: primary.x + primary.width - WINDOW_SIZE.width - 16, y: primary.y + primary.height - WINDOW_SIZE.height - 16 };
 }
 
-const overlaps = (a: Rect, b: Rect): boolean =>
-  a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+// Window position whose card (PET_RECT inside the window) lies fully inside `area`. The card is the
+// visible part, so it is what gets clamped. A card larger than the area keeps its top-left visible.
+export function clampCard(pos: { x: number; y: number }, area: Rect): { x: number; y: number } {
+  const clampAxis = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(v, hi));
+  return {
+    x: clampAxis(pos.x, area.x - PET_RECT.x, area.x + area.width - PET_RECT.width - PET_RECT.x),
+    y: clampAxis(pos.y, area.y - PET_RECT.y, area.y + area.height - PET_RECT.height - PET_RECT.y),
+  };
+}
 
+const cardRect = (pos: { x: number; y: number }): Rect =>
+  ({ x: pos.x + PET_RECT.x, y: pos.y + PET_RECT.y, width: PET_RECT.width, height: PET_RECT.height });
+
+const overlapArea = (a: Rect, b: Rect): number => {
+  const w = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return w > 0 && h > 0 ? w * h : 0;
+};
+
+// A saved position is kept on the work area it overlaps most, clamped so the card is fully on that screen.
 export function placeWindow(saved: { x: number; y: number } | null, workAreas: Rect[], primary: Rect): { x: number; y: number } {
   if (saved) {
     const pos = windowAt(saved);
-    const pet: Rect = { x: pos.x + PET_RECT.x, y: pos.y + PET_RECT.y, width: PET_RECT.width, height: PET_RECT.height };
-    if (workAreas.some((a) => overlaps(pet, a))) return pos;
+    const card = cardRect(pos);
+    let best: Rect | null = null;
+    let bestArea = 0;
+    for (const a of workAreas) {
+      const o = overlapArea(card, a);
+      if (o > bestArea) { bestArea = o; best = a; }
+    }
+    if (best) return clampCard(pos, best);
   }
   return defaultPosition(primary);
 }

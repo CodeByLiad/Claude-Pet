@@ -170,6 +170,7 @@ const drag = new DragController({
   },
   move: (x, y) => { if (isFinitePoint({ x, y })) win?.setPosition(x, y); },
   saved: (p) => { const a = anchorOf(p); settings.x = a.x; settings.y = a.y; persist(); },
+  workArea: (at) => screen.getDisplayNearestPoint(at).workArea,
 });
 
 function createWindow(): void {
