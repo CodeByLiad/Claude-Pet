@@ -1,0 +1,34 @@
+{
+  "name": "claude-pet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A desktop pet that shows what Claude Code is doing.",
+  "license": "MIT",
+  "main": "dist/main.js",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "npm run build && electron .",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "shots": "npm run build && electron dist/shots.js",
+    "setup": "npm run build && node dist/setup.js"
+  },
+  "dependencies": {
+    "koffi": "^2.9.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "electron": "^45.6.0",
+    "esbuild": "^0.28.2",
+    "gifenc": "^1.0.3",
+    "typescript": "^5.6.3",
+    "vite": "^8.4.1",
+    "vitest": "^5.1.2"
+  },
+  "allowScripts": {
+    "electron": true,
+    "esbuild": true,
+    "koffi": true
+  }
+}
