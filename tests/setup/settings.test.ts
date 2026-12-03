@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { HOOK_EVENTS, addPetHooks, hookCommand, removePetHooks, uninstallSettings } from '../../src/setup/settings';
 
 const hookPath = 'C:\\Users\\me\\.claude\\claude-pet\\hook.js';
+const statusLinePath = 'C:\\Users\\me\\.claude\\claude-pet\\statusline.js';
 const other = { hooks: [{ type: 'command', command: 'my-other-hook' }] };
 
 describe('settings merge', () => {
@@ -44,8 +45,8 @@ describe('SessionStart timeout and uninstall', () => {
     expect(s.hooks.Stop[0].hooks[0].timeout).toBe(5);
   });
   it('uninstallSettings returns null when there is no file or nothing changes', () => {
-    expect(uninstallSettings(null)).toBeNull();
-    expect(uninstallSettings({ model: 'opus' })).toBeNull();
-    expect(uninstallSettings(addPetHooks({ model: 'opus' }, hookPath))).toEqual({ model: 'opus' });
+    expect(uninstallSettings(null, null, statusLinePath)).toBeNull();
+    expect(uninstallSettings({ model: 'opus' }, null, statusLinePath)).toBeNull();
+    expect(uninstallSettings(addPetHooks({ model: 'opus' }, hookPath), null, statusLinePath)).toEqual({ model: 'opus' });
   });
 });

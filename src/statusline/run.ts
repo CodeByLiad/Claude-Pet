@@ -1,7 +1,8 @@
-import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import type { Usage } from '../shared/usage';
+import { isPetCommand, type SavedStatusLine } from '../setup/settings';
 import { parseUsage } from './parse';
 
 export const STDIN_CAP_BYTES = 1024 * 1024;
@@ -10,6 +11,8 @@ export const ORIGINAL_TIMEOUT_MS = 5000;
 export interface StatusLinePaths {
   usageFile: string;
   configFile: string;
+  /** The pet's own status line script. An original that runs it is refused, so it cannot recurse. */
+  statusLinePath?: string;
 }
 
 type Out = { write(chunk: Buffer | string): unknown };
@@ -33,15 +36,20 @@ export async function readCappedText(stream: AsyncIterable<Buffer | string>, cap
   return Buffer.concat(chunks).toString('utf8');
 }
 
-/** The user's own status line command saved at install, or null when there is none. */
-export function readOriginalCommand(configFile: string): string | null {
+/** The user's status line saved at install (the whole object), or null when there is none. */
+export function readOriginalStatusLine(configFile: string): SavedStatusLine | null {
   try {
     const cfg: unknown = JSON.parse(readFileSync(configFile, 'utf8'));
-    if (isObject(cfg) && typeof cfg.command === 'string' && cfg.command.trim() !== '') return cfg.command;
+    if (isObject(cfg) && typeof cfg.command === 'string' && cfg.command.trim() !== '') return cfg as SavedStatusLine;
   } catch {
     // No config, or unreadable: there is no original command.
   }
   return null;
+}
+
+/** The user's own status line command saved at install, or null when there is none. */
+export function readOriginalCommand(configFile: string): string | null {
+  return readOriginalStatusLine(configFile)?.command ?? null;
 }
 
 function parseUsageText(text: string): Usage | null {
@@ -57,7 +65,38 @@ function writeUsageAtomic(file: string, usage: Usage): void {
   mkdirSync(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   writeFileSync(tmp, JSON.stringify(usage));
-  renameSync(tmp, file);
+  try {
+    renameSync(tmp, file);
+  } catch (e) {
+    try {
+      unlinkSync(tmp);
+    } catch {
+      // The tmp file may already be gone; the rename error is the one to report.
+    }
+    throw e;
+  }
+}
+
+/**
+ * Kills the original and, on Windows, its whole tree. With shell: true the child is cmd.exe, and
+ * child.kill() would leave the PowerShell or node grandchild running. `done` runs once the kill has finished.
+ */
+function killTree(child: ChildProcess, done: () => void): void {
+  if (process.platform === 'win32' && child.pid) {
+    try {
+      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      killer.on('error', () => {
+        child.kill();
+        done();
+      });
+      killer.on('close', done);
+      return;
+    } catch {
+      // Fall through to the plain kill below.
+    }
+  }
+  child.kill();
+  done();
 }
 
 /** Runs the user's command the way Claude Code would: same stdin, shell, stdout passed through. */
@@ -72,11 +111,8 @@ function runOriginal(command: string, input: string, out: Out): Promise<void> {
       child.stdin?.destroy();
       resolve();
     };
-    const child = spawn(command, { shell: true, stdio: ['pipe', 'pipe', 'inherit'] });
-    const timer = setTimeout(() => {
-      child.kill();
-      finish();
-    }, ORIGINAL_TIMEOUT_MS);
+    const child = spawn(command, { shell: true, stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
+    const timer = setTimeout(() => killTree(child, finish), ORIGINAL_TIMEOUT_MS);
     child.stdout?.on('data', (chunk: Buffer) => out.write(chunk));
     child.stdin?.on('error', () => undefined); // the command may exit before reading its stdin
     child.on('error', finish);
@@ -95,7 +131,8 @@ export async function runStatusLine(input: string, paths: StatusLinePaths, out: 
   }
   try {
     const command = readOriginalCommand(paths.configFile);
-    if (command) await runOriginal(command, input, out);
+    const isOurs = command !== null && paths.statusLinePath !== undefined && isPetCommand(command, paths.statusLinePath);
+    if (command && !isOurs) await runOriginal(command, input, out);
   } catch {
     // Nothing else to do: the status line prints nothing on failure.
   }
