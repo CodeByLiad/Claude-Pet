@@ -24,4 +24,8 @@ contextBridge.exposeInMainWorld('pet', {
   menu: () => {
     ipcRenderer.send('menu');
   },
+  // The card rect in window coordinates. Main validates it; only the four numbers cross the bridge.
+  cardRect: (r: { x: number; y: number; w: number; h: number }) => {
+    ipcRenderer.send('card-rect', { x: r.x, y: r.y, w: r.w, h: r.h });
+  },
 });

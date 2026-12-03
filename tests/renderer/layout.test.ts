@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inside, cardGeometry, CARD_MIN_W, MASCOT_SCALE, shouldShowBadge, wrapText, WINDOW_H, WINDOW_W, PET_BOX } from '../../src/renderer/layout';
+import { inside, cardGeometry, sameBox, CARD_MIN_W, MASCOT_SCALE, shouldShowBadge, wrapText, WINDOW_H, WINDOW_W, PET_BOX } from '../../src/renderer/layout';
 import { PET_RECT, WINDOW_SIZE } from '../../src/main/settings';
 
 const measure = (s: string) => s.length * 10;
@@ -86,6 +86,16 @@ describe('cardGeometry', () => {
       expect(c.y).toBeGreaterThanOrEqual(PET_BOX.y);
       expect(c.y + c.h).toBeLessThanOrEqual(PET_BOX.y + PET_BOX.h);
     }
+  });
+});
+
+describe('sameBox', () => {
+  it('is true only when all four fields match, so a changed card is reported', () => {
+    const a = { x: 4, y: 163, w: 404, h: 91 };
+    expect(sameBox(a, { ...a })).toBe(true);
+    expect(sameBox(a, { ...a, w: 548 })).toBe(false);
+    expect(sameBox(a, { ...a, y: 160 })).toBe(false);
+    expect(sameBox(a, { ...a, h: 76 })).toBe(false);
   });
 });
 

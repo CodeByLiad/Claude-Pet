@@ -1,6 +1,6 @@
 import { renderFixed } from './mascot';
 import { dragOnLeave, dragOnMove, type PointerState } from './pointer';
-import { inside, cardGeometry, shouldShowBadge, wrapText, CARD_PAD_X, CARD_PAD_Y, MASCOT_OX, MASCOT_SCALE, WINDOW_H as H, WINDOW_W as W, type Box } from './layout';
+import { inside, cardGeometry, sameBox, shouldShowBadge, wrapText, CARD_PAD_X, CARD_PAD_Y, MASCOT_OX, MASCOT_SCALE, WINDOW_H as H, WINDOW_W as W, type Box } from './layout';
 import { fitToWidth } from '../shared/text';
 import { ACCENT, PALETTES, type Palette } from '../shared/theme';
 import type { PetFrame, PetState } from '../shared/types';
@@ -81,6 +81,14 @@ function drawBar(x: number, y: number, w: number, b: PetFrame['usage'][number]):
   c.fillText(fitText(b.text, x + w - (bx + BAR_W + 10)), bx + BAR_W + 10, y + 8.5);
 }
 
+// Tells main the card's real rect, but only when it changes (not every frame). Main clamps drags to it.
+let reportedCard: Box | null = null;
+function reportCard(b: Box): void {
+  if (reportedCard && sameBox(reportedCard, b)) return;
+  reportedCard = b;
+  window.pet.cardRect({ x: b.x, y: b.y, w: b.w, h: b.h });
+}
+
 function drawStatus(t: number): void {
   const p = pal();
   c.save();
@@ -99,6 +107,7 @@ function drawStatus(t: number): void {
   const g = cardGeometry(Math.max(titleW + 10 + detailW, projW), hasProject);
   drawPill(g.card);
   cardBox = g.card;
+  reportCard(g.card);
   renderFixed(c, g.mascot, { mood: MOOD[view.mood], t }, MASCOT_SCALE, MASCOT_OX,
     { x: g.card.x + 1, y: 0, w: g.card.w - 2, h: g.card.y + g.card.h - 1 });
   const x = g.textX;

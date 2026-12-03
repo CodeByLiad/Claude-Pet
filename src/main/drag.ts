@@ -8,6 +8,8 @@ export interface DragDeps {
   saved: (p: Point) => void;
   // Work area of the display nearest the given point (the cursor during a drag).
   workArea: (at: Point) => Rect;
+  // The card's current rect in window coordinates, as last reported by the renderer.
+  card: () => Rect;
 }
 
 // A drag lasts from drag-start to drag-end. The renderer sends drag-end on mouseup, and when a move arrives
@@ -32,7 +34,7 @@ export class DragController {
     const c = this.deps.cursor();
     if (!isFinitePoint(c)) return;
     // Every move keeps the visible card inside the work area of the display under the cursor.
-    const p = clampCard({ x: c.x - this.offset.x, y: c.y - this.offset.y }, this.deps.workArea(c));
+    const p = clampCard({ x: c.x - this.offset.x, y: c.y - this.offset.y }, this.deps.workArea(c), this.deps.card());
     this.deps.move(p.x, p.y);
   }
 
@@ -42,6 +44,6 @@ export class DragController {
     const p = this.deps.position();
     if (!isFinitePoint(p)) return;
     const c = this.deps.cursor();
-    this.deps.saved(clampCard(p, this.deps.workArea(isFinitePoint(c) ? c : p)));
+    this.deps.saved(clampCard(p, this.deps.workArea(isFinitePoint(c) ? c : p), this.deps.card()));
   }
 }

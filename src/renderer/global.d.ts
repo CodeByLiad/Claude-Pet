@@ -10,6 +10,7 @@ declare global {
       dragEnd(): void;
       click(): void;
       menu(): void;
+      cardRect(r: { x: number; y: number; w: number; h: number }): void;
     };
   }
 }

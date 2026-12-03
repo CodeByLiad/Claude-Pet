@@ -4,6 +4,11 @@ export function inside(px: number, py: number, b: Box): boolean {
   return px >= b.x && px < b.x + b.w && py >= b.y && py < b.y + b.h;
 }
 
+// True when two boxes have the same position and size. The renderer reports the card only when this is false.
+export function sameBox(a: Box, b: Box): boolean {
+  return a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h;
+}
+
 export function wrapText(measure: (s: string) => number, text: string, maxWidth: number, maxLines: number): string[] {
   const lines: string[] = [];
   for (const para of text.split('\n')) {

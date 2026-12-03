@@ -2,7 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DEFAULT_SETTINGS, anchorOf, windowAt, PET_RECT, WINDOW_SIZE, defaultPosition, loadSettings, placeWindow, saveSettings, clampCard } from '../../src/main/settings';
+import { DEFAULT_SETTINGS, anchorOf, windowAt, PET_RECT, WINDOW_SIZE, defaultPosition, loadSettings, placeWindow, saveSettings, clampCard, reclampForCard, type Rect } from '../../src/main/settings';
+
+// The widest card the renderer can draw: x 4, width 548 (WINDOW_W - 8 - CARD_X).
+const WIDE_CARD: Rect = { x: 4, y: 163, width: 548, height: 91 };
 
 let dir: string;
 beforeEach(() => { dir = mkdtempSync(join(tmpdir(), 'pet-settings-')); });
@@ -99,6 +102,32 @@ describe('clampCard', () => {
   it('keeps the top-left of the card visible when the card is larger than the work area', () => {
     const tiny = { x: 0, y: 0, width: 100, height: 50 };
     expect(clampCard({ x: 500, y: 500 }, tiny)).toEqual({ x: -4, y: -160 });
+  });
+  it('uses the default 404 px card when no card rect is given', () => {
+    expect(clampCard({ x: 2000, y: 100 }, screen)).toEqual(clampCard({ x: 2000, y: 100 }, screen, PET_RECT));
+    expect(clampCard({ x: 2000, y: 100 }, screen)).toEqual({ x: 1512, y: 100 });
+  });
+  it('clamps a 548 px wide card so its right side stops exactly at the work-area edge', () => {
+    // Card right = window x + 4 + 548 must not pass 1920, so window x stops at 1368.
+    const p = clampCard({ x: 2000, y: 100 }, screen, WIDE_CARD);
+    expect(p).toEqual({ x: 1368, y: 100 });
+    expect(p.x + WIDE_CARD.x + WIDE_CARD.width).toBe(screen.x + screen.width);
+  });
+});
+
+describe('reclampForCard', () => {
+  const screen = { x: 0, y: 0, width: 1920, height: 1040 };
+
+  it('moves a pet at the right edge back inside when its card grows wider', () => {
+    // Window x 1512 puts the 404 px card's right side exactly on the edge; a 548 px card must move left.
+    expect(reclampForCard({ x: 1512, y: 784 }, screen, WIDE_CARD)).toEqual({ x: 1368, y: 784 });
+  });
+  it('returns null when the window already fits, so nothing is moved or saved', () => {
+    expect(reclampForCard({ x: 100, y: 100 }, screen, WIDE_CARD)).toBeNull();
+    expect(reclampForCard({ x: 1368, y: 100 }, screen, WIDE_CARD)).toBeNull();
+  });
+  it('returns null for a card that shrinks or stays within the edge', () => {
+    expect(reclampForCard({ x: 1368, y: 100 }, screen, PET_RECT)).toBeNull();
   });
 });
 

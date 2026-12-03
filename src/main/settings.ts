@@ -42,14 +42,22 @@ export function defaultPosition(primary: Rect): { x: number; y: number } {
   return { x: primary.x + primary.width - WINDOW_SIZE.width - 16, y: primary.y + primary.height - WINDOW_SIZE.height - 16 };
 }
 
-// Window position whose card (PET_RECT inside the window) lies fully inside `area`. The card is the
-// visible part, so it is what gets clamped. A card larger than the area keeps its top-left visible.
-export function clampCard(pos: { x: number; y: number }, area: Rect): { x: number; y: number } {
+// Window position whose card (`card`, window-relative, default PET_RECT) lies fully inside `area`. The card
+// is the visible part, so it is what gets clamped. The renderer reports the real card size, which can be
+// wider than PET_RECT when the text is long. A card larger than the area keeps its top-left visible.
+export function clampCard(pos: { x: number; y: number }, area: Rect, card: Rect = PET_RECT): { x: number; y: number } {
   const clampAxis = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(v, hi));
   return {
-    x: clampAxis(pos.x, area.x - PET_RECT.x, area.x + area.width - PET_RECT.width - PET_RECT.x),
-    y: clampAxis(pos.y, area.y - PET_RECT.y, area.y + area.height - PET_RECT.height - PET_RECT.y),
+    x: clampAxis(pos.x, area.x - card.x, area.x + area.width - card.width - card.x),
+    y: clampAxis(pos.y, area.y - card.y, area.y + area.height - card.height - card.y),
   };
+}
+
+// The new window position when the card rect changed, or null when the window already fits. Used once per
+// card change, so a card that grew at the right edge is pulled back inside and saved a single time.
+export function reclampForCard(pos: { x: number; y: number }, area: Rect, card: Rect): { x: number; y: number } | null {
+  const c = clampCard(pos, area, card);
+  return c.x === pos.x && c.y === pos.y ? null : c;
 }
 
 const cardRect = (pos: { x: number; y: number }): Rect =>

@@ -39,11 +39,17 @@ describe('preload API', () => {
       ['dragEnd', []],
       ['click', []],
       ['menu', []],
+      ['cardRect', [{ x: 4, y: 163, w: 548, h: 91 }]],
     ];
     for (const [name, args] of calls) {
       const result = api[name](...args);
       expect(result, `${name} must return nothing`).toBeUndefined();
     }
+  });
+
+  it('sends the card rect on the fixed card-rect channel with only the four numbers', () => {
+    bridge.api!.cardRect({ x: 4, y: 163, w: 548, h: 91, extra: 'ignored' });
+    expect(ipc.send).toHaveBeenLastCalledWith('card-rect', { x: 4, y: 163, w: 548, h: 91 });
   });
 
   it('exposes no member that is the ipcRenderer object or a function from it', () => {

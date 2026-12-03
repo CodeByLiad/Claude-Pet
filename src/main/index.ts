@@ -10,11 +10,11 @@ import { parseUsage, usageBars } from '../shared/usagebars';
 import { effectiveState, isStale, pickMostUrgent, type SeenMap } from '../shared/urgency';
 import { DragController } from './drag';
 import { HideTimer } from './hide';
-import { isFinitePoint, isInteractiveArg, savedPosition } from './guards';
+import { isFinitePoint, isInteractiveArg, savedPosition, validCardRect } from './guards';
 import { jumpTo } from './jump';
 import { MENU_W, buildMenuModel, menuHeight, menuPosition, validSessionId } from './menu';
 import { SessionWatcher } from './sessions';
-import { WINDOW_SIZE, anchorOf, loadSettings, placeWindow, saveSettings, type PetSettings } from './settings';
+import { PET_RECT, WINDOW_SIZE, anchorOf, loadSettings, placeWindow, reclampForCard, saveSettings, type PetSettings, type Rect } from './settings';
 import { SummaryCache, summaryKey } from './summary/cache';
 import { SingleFlight } from './summary/flight';
 import { ReadRetries } from './summary/retries';
@@ -160,6 +160,9 @@ function onMenu(channel: string, fn: (arg: unknown) => void): void {
   }));
 }
 
+// The card's rect in window coordinates, as last reported by the renderer. PET_RECT until the first valid report.
+let petCard: Rect = PET_RECT;
+
 const NO_POINT = { x: NaN, y: NaN };
 const drag = new DragController({
   cursor: () => screen.getCursorScreenPoint(),
@@ -169,9 +172,30 @@ const drag = new DragController({
     return { x, y };
   },
   move: (x, y) => { if (isFinitePoint({ x, y })) win?.setPosition(x, y); },
-  saved: (p) => { const a = anchorOf(p); settings.x = a.x; settings.y = a.y; persist(); },
+  saved: (p) => savePetPosition(p),
   workArea: (at) => screen.getDisplayNearestPoint(at).workArea,
+  card: () => petCard,
 });
+
+// Saves a window position as the card's anchor, so the pet keeps its place when the window size changes.
+function savePetPosition(p: { x: number; y: number }): void {
+  const a = anchorOf(p);
+  settings.x = a.x;
+  settings.y = a.y;
+  persist();
+}
+
+// After the card changes size (for example a longer text at the right edge), pulls the pet back inside its
+// work area and saves once. A drag is in progress: it clamps with the new rect on its next move.
+function reclampPet(): void {
+  if (!win || win.isDestroyed() || drag.active) return;
+  const [x, y] = win.getPosition();
+  const at = { x: x + petCard.x + petCard.width / 2, y: y + petCard.y + petCard.height / 2 };
+  const next = reclampForCard({ x, y }, screen.getDisplayNearestPoint(at).workArea, petCard);
+  if (!next) return;
+  win.setPosition(next.x, next.y);
+  savePetPosition(next);
+}
 
 function createWindow(): void {
   const displays = screen.getAllDisplays().map((d) => d.workArea);
@@ -210,6 +234,13 @@ function registerIpc(): void {
   onPet('drag-start', () => drag.start());
   onPet('drag-move', () => drag.move());
   onPet('drag-end', () => drag.end());
+  onPet('card-rect', (arg) => {
+    const r = validCardRect(arg);
+    if (!r) return;
+    const changed = r.x !== petCard.x || r.y !== petCard.y || r.width !== petCard.width || r.height !== petCard.height;
+    petCard = r;
+    if (changed) reclampPet();
+  });
   onPet('click', () => { if (top) jump(top); });
   onPet('menu', () => showMenu());
   onMenu('menu-jump', (id) => { const s = validSessionId(id, live); if (s) jump(s); });

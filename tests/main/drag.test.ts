@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DragController, type DragDeps } from '../../src/main/drag';
+import { PET_RECT, type Rect } from '../../src/main/settings';
 
 function rig(over: Partial<DragDeps> = {}) {
   const state = { cursor: { x: 100, y: 100 }, pos: { x: 40, y: 50 } };
@@ -9,6 +10,7 @@ function rig(over: Partial<DragDeps> = {}) {
     move: vi.fn((x: number, y: number) => { state.pos = { x, y }; }),
     saved: vi.fn(),
     workArea: vi.fn(() => ({ x: 0, y: 0, width: 1920, height: 1040 })),
+    card: () => PET_RECT,
     ...over,
   };
   return { state, deps, drag: new DragController(deps) };
@@ -77,6 +79,35 @@ describe('DragController', () => {
     state.cursor = { x: 1500, y: 100 };
     drag.move();
     expect(deps.move).toHaveBeenLastCalledWith(592, 50);
+  });
+
+  it('stops a 548 px wide card at the right screen edge when dragged past it', () => {
+    const wide: Rect = { x: 4, y: 163, width: 548, height: 91 };
+    const { state, deps, drag } = rig({
+      workArea: vi.fn(() => ({ x: 0, y: 0, width: 1000, height: 800 })),
+      card: () => wide,
+    });
+    drag.start();
+    state.cursor = { x: 900, y: 100 };
+    drag.move();
+    // Card right = window x + 4 + 548 must not pass 1000, so window x stops at 448.
+    expect(deps.move).toHaveBeenLastCalledWith(448, 50);
+    state.cursor = { x: 1500, y: 100 };
+    drag.move();
+    expect(deps.move).toHaveBeenLastCalledWith(448, 50);
+  });
+
+  it('uses the card rect current at drag end when saving the clamped position', () => {
+    let card: Rect = PET_RECT;
+    const { state, deps, drag } = rig({
+      workArea: vi.fn(() => ({ x: 0, y: 0, width: 1000, height: 800 })),
+      card: () => card,
+    });
+    state.pos = { x: 900, y: 50 };
+    card = { x: 4, y: 163, width: 548, height: 91 };
+    drag.start();
+    drag.end();
+    expect(deps.saved).toHaveBeenCalledWith({ x: 448, y: 50 });
   });
 
   it('looks up the work area of the display nearest the cursor', () => {
