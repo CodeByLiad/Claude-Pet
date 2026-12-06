@@ -172,7 +172,17 @@ function frame(): void {
   drawStatus(t);
   drawBadge();
   drawBubble();
+  heartbeat();
   requestAnimationFrame(frame);
+}
+
+// Tell main, at most once a second, that frames are still being drawn.
+let lastBeat = 0;
+function heartbeat(): void {
+  const now = Date.now();
+  if (now - lastBeat < 1000) return;
+  lastBeat = now;
+  window.pet.alive();
 }
 
 function overContent(x: number, y: number): boolean {

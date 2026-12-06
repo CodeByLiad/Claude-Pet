@@ -11,6 +11,7 @@ declare global {
       click(): void;
       menu(): void;
       cardRect(r: { x: number; y: number; w: number; h: number }): void;
+      alive(): void;
     };
   }
 }
