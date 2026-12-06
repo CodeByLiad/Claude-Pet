@@ -28,4 +28,8 @@ contextBridge.exposeInMainWorld('pet', {
   cardRect: (r: { x: number; y: number; w: number; h: number }) => {
     ipcRenderer.send('card-rect', { x: r.x, y: r.y, w: r.w, h: r.h });
   },
+  // Paint heartbeat from the animation loop, so main can notice a window that stopped drawing.
+  alive: () => {
+    ipcRenderer.send('alive');
+  },
 });

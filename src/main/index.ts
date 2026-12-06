@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, nativeTheme, screen, type IpcMainEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, screen, type IpcMainEvent } from 'electron';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { petDir, pidFile, sessionsDir, settingsFile, summariesFile, usageFile } from '../shared/paths';
@@ -14,6 +14,7 @@ import { isFinitePoint, isInteractiveArg, savedPosition, validCardRect } from '.
 import { jumpTo } from './jump';
 import { MENU_W, buildMenuModel, menuHeight, menuPosition, validSessionId } from './menu';
 import { SessionWatcher } from './sessions';
+import { PaintWatchdog } from './watchdog';
 import { PET_RECT, WINDOW_SIZE, anchorOf, loadSettings, placeWindow, reclampForCard, saveSettings, type PetSettings, type Rect } from './settings';
 import { SummaryCache, summaryKey } from './summary/cache';
 import { SingleFlight } from './summary/flight';
@@ -35,6 +36,8 @@ const flight = new SingleFlight();
 const failed = new Set<string>();
 const reads = new ReadRetries();
 const hide = new HideTimer();
+const paint = new PaintWatchdog(Date.now());
+let screenLocked = false;
 
 // Logs and swallows errors from timers and callbacks so they never escape as uncaught exceptions.
 function guard(where: string, fn: () => void): void {
@@ -197,6 +200,31 @@ function reclampPet(): void {
   savePetPosition(next);
 }
 
+// Forces a fresh frame. A see-through, always-on-top window on Windows can stop painting (after sleep,
+// a lock or a monitor change) while the process stays healthy, leaving an invisible pet.
+function repaint(): void {
+  if (!win || win.isDestroyed()) return;
+  win.webContents.invalidate();
+  win.setAlwaysOnTop(true, 'screen-saver');
+}
+
+function checkPaint(): void {
+  if (!win || win.isDestroyed()) return;
+  const action = paint.check(Date.now(), win.isVisible() && !hide.pending && !screenLocked);
+  if (action === 'repaint') repaint();
+  else if (action === 'reload') win.webContents.reload();
+}
+
+function watchPaint(): void {
+  powerMonitor.on('lock-screen', () => guard('lock', () => { screenLocked = true; }));
+  powerMonitor.on('unlock-screen', () => guard('unlock', () => { screenLocked = false; repaint(); }));
+  powerMonitor.on('resume', () => guard('resume', () => { screenLocked = false; repaint(); }));
+  screen.on('display-metrics-changed', () => guard('display change', repaint));
+  screen.on('display-added', () => guard('display change', repaint));
+  screen.on('display-removed', () => guard('display change', repaint));
+  setInterval(() => guard('paint watchdog', checkPaint), 2000);
+}
+
 function createWindow(): void {
   const displays = screen.getAllDisplays().map((d) => d.workArea);
   const pos = placeWindow(savedPosition(settings), displays, screen.getPrimaryDisplay().workArea);
@@ -204,7 +232,7 @@ function createWindow(): void {
     ...WINDOW_SIZE, ...pos,
     transparent: true, frame: false, resizable: false, movable: true, skipTaskbar: true,
     alwaysOnTop: true, hasShadow: false, focusable: false, show: false, backgroundColor: '#00000000',
-    webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+    webPreferences: { preload: join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true, backgroundThrottling: false },
   });
   win.webContents.on('will-navigate', (e) => e.preventDefault());
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -241,6 +269,7 @@ function registerIpc(): void {
     petCard = r;
     if (changed) reclampPet();
   });
+  onPet('alive', () => paint.beat(Date.now()));
   onPet('click', () => { if (top) jump(top); });
   onPet('menu', () => showMenu());
   onMenu('menu-jump', (id) => { const s = validSessionId(id, live); if (s) jump(s); });
@@ -250,6 +279,10 @@ function registerIpc(): void {
   onMenu('menu-quit', () => app.quit());
   ipcMain.on('menu-close', (e) => guard('menu-close', () => { if (menuWin && e.sender === menuWin.webContents) closeMenu(); }));
 }
+
+// Chromium's native occlusion check can wrongly decide a see-through always-on-top window is covered
+// and stop painting it. The pet is never meant to be treated as covered.
+app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 
 if (!app.requestSingleInstanceLock()) {
   app.quit();
@@ -267,6 +300,7 @@ if (!app.requestSingleInstanceLock()) {
     summaries = new SummaryCache(summariesFile());
     registerIpc();
     createWindow();
+    watchPaint();
     new SessionWatcher(sessionsDir(), (list) => {
       guard('session update', () => { sessions = list; refresh(); });
     }).start();
