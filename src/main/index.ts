@@ -216,9 +216,9 @@ function checkPaint(): void {
 }
 
 function watchPaint(): void {
-  powerMonitor.on('lock-screen', () => { screenLocked = true; });
+  powerMonitor.on('lock-screen', () => guard('lock', () => { screenLocked = true; }));
   powerMonitor.on('unlock-screen', () => guard('unlock', () => { screenLocked = false; repaint(); }));
-  powerMonitor.on('resume', () => guard('resume', repaint));
+  powerMonitor.on('resume', () => guard('resume', () => { screenLocked = false; repaint(); }));
   screen.on('display-metrics-changed', () => guard('display change', repaint));
   screen.on('display-added', () => guard('display change', repaint));
   screen.on('display-removed', () => guard('display change', repaint));

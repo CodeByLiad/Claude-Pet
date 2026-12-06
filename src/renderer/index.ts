@@ -172,8 +172,8 @@ function frame(): void {
   drawStatus(t);
   drawBadge();
   drawBubble();
-  heartbeat();
   requestAnimationFrame(frame);
+  heartbeat();
 }
 
 // Tell main, at most once a second, that frames are still being drawn.
