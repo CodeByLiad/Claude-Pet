@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { basename } from 'node:path';
+import { basename, join } from 'node:path';
 import { launchFile, pidFile } from '../shared/paths';
 
 export interface LaunchDeps {
@@ -16,22 +16,28 @@ export function parseTasklist(out: string): string | null {
   return m ? m[1] : null;
 }
 
+// Absolute paths: a bare name could run a same-named program from the project folder the hook runs in.
+const TASKLIST = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tasklist.exe');
+const PS = '/bin/ps';
+
 const defaultDeps: LaunchDeps = {
   alive(pid) {
     try { process.kill(pid, 0); return true; } catch (e) { return (e as NodeJS.ErrnoException).code === 'EPERM'; }
   },
   imageName(pid) {
     if (process.platform === 'win32') {
-      const out = execFileSync('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', timeout: 3000, windowsHide: true });
+      const out = execFileSync(TASKLIST, ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { encoding: 'utf8', timeout: 3000, windowsHide: true });
       return parseTasklist(out);
     }
-    const out = execFileSync('ps', ['-p', String(pid), '-o', 'comm='], { encoding: 'utf8', timeout: 3000 }).trim();
+    const out = execFileSync(PS, ['-p', String(pid), '-o', 'comm='], { encoding: 'utf8', timeout: 3000 }).trim();
     return out ? basename(out) : null;
   },
   spawn(command, args) {
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
-    spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: false, env }).unref();
+    const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: false, env });
+    child.on('error', () => { /* missing binary: nothing to launch */ });
+    child.unref();
   },
 };
 

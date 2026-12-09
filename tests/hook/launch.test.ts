@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { maybeLaunchPet, parseTasklist, type LaunchDeps } from '../../src/hook/launch';
 import { launchFile, petDir, pidFile } from '../../src/shared/paths';
 
-const ELECTRON = 'D:\\Projects\\Pet\\node_modules\\electron\\dist\\electron.exe';
+const ELECTRON = join('Projects', 'Pet', 'node_modules', 'electron', 'dist', 'electron.exe');
 let home: string;
 
 function deps(over: Partial<LaunchDeps> = {}): LaunchDeps & { spawn: ReturnType<typeof vi.fn> } {
