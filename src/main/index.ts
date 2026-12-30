@@ -13,6 +13,7 @@ import { HideTimer } from './hide';
 import { isFinitePoint, isInteractiveArg, savedPosition, validCardRect } from './guards';
 import { jumpTo } from './jump';
 import { MENU_W, buildMenuModel, menuHeight, menuPosition, validSessionId } from './menu';
+import { isBuried } from './ontop';
 import { SessionWatcher } from './sessions';
 import { PaintWatchdog } from './watchdog';
 import { PET_RECT, WINDOW_SIZE, anchorOf, loadSettings, placeWindow, reclampForCard, saveSettings, type PetSettings, type Rect } from './settings';
@@ -225,6 +226,17 @@ function watchPaint(): void {
   setInterval(() => guard('paint watchdog', checkPaint), 2000);
 }
 
+// Windows can leave the pet behind normal windows although it is still flagged always-on-top, so it looks
+// closed. Checks for that and lifts it back. Skipped while the menu is open, so the pet can't cover it.
+async function watchOnTop(): Promise<void> {
+  if (process.platform !== 'win32') return;
+  const { handleOf, windowsZOrder } = await import('./ontop-windows');
+  setInterval(() => guard('on-top check', () => {
+    if (!win || win.isDestroyed() || !win.isVisible() || screenLocked || menuWin) return;
+    if (isBuried(handleOf(win.getNativeWindowHandle()), windowsZOrder)) win.setAlwaysOnTop(true, 'screen-saver');
+  }), 2000);
+}
+
 function createWindow(): void {
   const displays = screen.getAllDisplays().map((d) => d.workArea);
   const pos = placeWindow(savedPosition(settings), displays, screen.getPrimaryDisplay().workArea);
@@ -301,6 +313,7 @@ if (!app.requestSingleInstanceLock()) {
     registerIpc();
     createWindow();
     watchPaint();
+    void watchOnTop().catch((e) => console.error('[claude-pet] on-top check unavailable:', (e as Error)?.message ?? e));
     new SessionWatcher(sessionsDir(), (list) => {
       guard('session update', () => { sessions = list; refresh(); });
     }).start();
