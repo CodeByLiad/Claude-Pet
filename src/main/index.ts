@@ -233,7 +233,7 @@ async function watchOnTop(): Promise<void> {
   const { handleOf, windowsZOrder } = await import('./ontop-windows');
   setInterval(() => guard('on-top check', () => {
     if (!win || win.isDestroyed() || !win.isVisible() || screenLocked || menuWin) return;
-    if (isBuried(handleOf(win.getNativeWindowHandle()), windowsZOrder)) win.setAlwaysOnTop(true, 'screen-saver');
+    if (isBuried(handleOf(win.getNativeWindowHandle()), windowsZOrder)) repaint();
   }), 2000);
 }
 
