@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { homedir } from 'node:os';
 import { system32 } from '../../shared/systool';
 import { cleanSummary } from './transcript';
 
@@ -46,8 +47,8 @@ export function runSummary(prompt: string, opts: RunOptions = {}): Promise<strin
     let child: ReturnType<typeof spawn>;
     try {
       child = inv.args
-        ? spawn(inv.command, inv.args, { shell: inv.shell, windowsHide: true, env })
-        : spawn(inv.command, { shell: inv.shell, windowsHide: true, env });
+        ? spawn(inv.command, inv.args, { shell: inv.shell, windowsHide: true, cwd: homedir(), env })
+        : spawn(inv.command, { shell: inv.shell, windowsHide: true, cwd: homedir(), env });
     } catch {
       resolve(null);
       return;

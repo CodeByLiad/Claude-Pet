@@ -1,5 +1,6 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename } from 'node:path';
 import { launchFile, pidFile } from '../shared/paths';
 import { POWERSHELL, system32 } from '../shared/systool';
@@ -58,7 +59,7 @@ const defaultStarter: Starter = {
   direct(command, args) {
     const env = { ...process.env };
     delete env.ELECTRON_RUN_AS_NODE;
-    const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: false, env });
+    const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: false, cwd: homedir(), env });
     child.on('error', () => { /* missing binary: nothing to launch */ });
     child.unref();
   },

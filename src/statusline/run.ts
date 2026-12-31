@@ -82,7 +82,7 @@ function writeUsageAtomic(file: string, usage: Usage): void {
  * Kills the original and, on Windows, its whole tree. With shell: true the child is cmd.exe, and
  * child.kill() would leave the PowerShell or node grandchild running. `done` runs once the kill has finished.
  */
-function killTree(child: ChildProcess, done: () => void): void {
+export function killTree(child: ChildProcess, done: () => void): void {
   if (process.platform === 'win32' && child.pid) {
     try {
       const killer = spawn(system32('taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });

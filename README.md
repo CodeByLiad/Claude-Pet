@@ -78,7 +78,7 @@ The pet opens by itself the next time you start Claude Code. To open it now, run
 ## If the pet disappears
 
 - **Check your other monitors.** The pet stays where you last dragged it.
-- **Check the menu's "Hide" option.** A hidden pet comes back after an hour. To show it now, run `npm start`.
+- **Did you choose "Hide for 1 hour"?** It comes back by itself. To show it now, run `npm start`.
 - **Closed?** It starts again with your next Claude Code session, also after a restart of your PC.
 - **Covered by another window?** On Windows it lifts itself back to the front within about 2 seconds.
 
