@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { maybeLaunchPet, parseTasklist, type LaunchDeps } from '../../src/hook/launch';
+import { commandLine, maybeLaunchPet, parseTasklist, startPet, type LaunchDeps } from '../../src/hook/launch';
 import { launchFile, petDir, pidFile } from '../../src/shared/paths';
 
 const ELECTRON = join('Projects', 'Pet', 'node_modules', 'electron', 'dist', 'electron.exe');
@@ -81,5 +81,35 @@ describe('parseTasklist', () => {
   it('returns null when tasklist finds no such process', () => {
     expect(parseTasklist('INFO: No tasks are running which match the specified criteria.\r\n')).toBeNull();
     expect(parseTasklist('')).toBeNull();
+  });
+});
+
+describe('startPet', () => {
+  const ARGS = ['D:\\My Projects\\Pet'];
+
+  it('on Windows starts the pet outside the caller\'s job, and does not start it twice', () => {
+    const s = { platform: 'win32' as const, breakaway: vi.fn(), direct: vi.fn() };
+    startPet('C:\\el dir\\electron.exe', ARGS, s);
+    expect(s.breakaway).toHaveBeenCalledExactlyOnceWith('"C:\\el dir\\electron.exe" "D:\\My Projects\\Pet"');
+    expect(s.direct).not.toHaveBeenCalled();
+  });
+
+  it('falls back to a direct start when the breakaway start fails', () => {
+    const s = { platform: 'win32' as const, breakaway: vi.fn(() => { throw new Error('WMI is off'); }), direct: vi.fn() };
+    startPet(ELECTRON, ARGS, s);
+    expect(s.direct).toHaveBeenCalledExactlyOnceWith(ELECTRON, ARGS);
+  });
+
+  it('starts directly on other platforms', () => {
+    const s = { platform: 'darwin' as const, breakaway: vi.fn(), direct: vi.fn() };
+    startPet(ELECTRON, ARGS, s);
+    expect(s.breakaway).not.toHaveBeenCalled();
+    expect(s.direct).toHaveBeenCalledExactlyOnceWith(ELECTRON, ARGS);
+  });
+});
+
+describe('commandLine', () => {
+  it('quotes every part, escaping quotes and backslashes that come before a quote', () => {
+    expect(commandLine('a.exe', ['x y', 'D:\\', 'say "hi"', 'b\\"c'])).toBe('"a.exe" "x y" "D:\\\\" "say \\"hi\\"" "b\\\\\\"c"');
   });
 });

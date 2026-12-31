@@ -18,7 +18,50 @@ export function parseTasklist(out: string): string | null {
 
 // Absolute paths: a bare name could run a same-named program from the project folder the hook runs in.
 const TASKLIST = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tasklist.exe');
+const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 const PS = '/bin/ps';
+
+export interface Starter {
+  platform: NodeJS.Platform;
+  // Starts a command line outside the caller's Windows job. Throws when it could not be started.
+  breakaway(commandLine: string): void;
+  direct(command: string, args: string[]): void;
+}
+
+// A Windows command line that the target program splits back into exactly these parts.
+export function commandLine(command: string, args: string[]): string {
+  return [command, ...args].map((a) => `"${a.replace(/(\\*)("|$)/g, (_m, slashes: string, end: string) => slashes + slashes + (end && '\\"'))}"`).join(' ');
+}
+
+// WMI creates the process itself, so it is not in the job of whoever runs this hook. The command line goes
+// through the environment, so no part of it is ever parsed as PowerShell.
+const WMI_CREATE = `$ErrorActionPreference = 'Stop'
+$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:CLAUDE_PET_COMMAND; CurrentDirectory = $env:USERPROFILE }
+exit [int]$r.ReturnValue`;
+
+const defaultStarter: Starter = {
+  platform: process.platform,
+  breakaway(line) {
+    execFileSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(WMI_CREATE, 'utf16le').toString('base64')],
+      { env: { ...process.env, CLAUDE_PET_COMMAND: line }, stdio: 'ignore', timeout: 6000, windowsHide: true });
+  },
+  direct(command, args) {
+    const env = { ...process.env };
+    delete env.ELECTRON_RUN_AS_NODE;
+    const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: false, env });
+    child.on('error', () => { /* missing binary: nothing to launch */ });
+    child.unref();
+  },
+};
+
+// On Windows a child joins its parent's job, so the pet was closed together with the Claude desktop app
+// (for example on an app update). Start it outside that job; if that fails, a pet inside it beats no pet.
+export function startPet(command: string, args: string[], s: Starter = defaultStarter): void {
+  if (s.platform === 'win32') {
+    try { s.breakaway(commandLine(command, args)); return; } catch { /* start it directly */ }
+  }
+  s.direct(command, args);
+}
 
 const defaultDeps: LaunchDeps = {
   alive(pid) {
@@ -32,13 +75,7 @@ const defaultDeps: LaunchDeps = {
     const out = execFileSync(PS, ['-p', String(pid), '-o', 'comm='], { encoding: 'utf8', timeout: 3000 }).trim();
     return out ? basename(out) : null;
   },
-  spawn(command, args) {
-    const env = { ...process.env };
-    delete env.ELECTRON_RUN_AS_NODE;
-    const child = spawn(command, args, { detached: true, stdio: 'ignore', windowsHide: false, env });
-    child.on('error', () => { /* missing binary: nothing to launch */ });
-    child.unref();
-  },
+  spawn: (command, args) => startPet(command, args),
 };
 
 // The saved pid counts as the pet only if it is alive AND runs the pet's own binary: after a reboot
