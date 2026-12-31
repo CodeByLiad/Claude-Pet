@@ -1,3 +1,4 @@
+import { system32 } from '../../src/shared/systool';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -80,7 +81,7 @@ describe('killProcessTree', () => {
     const c = fakeChild(1234);
     const sp = vi.fn(() => new EventEmitter());
     killProcessTree(c, 'win32', asSpawn(sp));
-    expect(sp).toHaveBeenCalledWith('taskkill', ['/pid', '1234', '/T', '/F'], expect.objectContaining({ windowsHide: true, stdio: 'ignore' }));
+    expect(sp).toHaveBeenCalledWith(system32('taskkill.exe'), ['/pid', '1234', '/T', '/F'], expect.objectContaining({ windowsHide: true, stdio: 'ignore' }));
     expect(c.kill).not.toHaveBeenCalled();
   });
   it('falls back to child.kill when taskkill cannot be spawned', () => {

@@ -75,6 +75,15 @@ It makes a backup of your settings first.
 
 The pet opens by itself the next time you start Claude Code. To open it now, run `npm start`.
 
+## If the pet disappears
+
+- **Check your other monitors.** The pet stays where you last dragged it.
+- **Did you choose "Hide for 1 hour"?** It comes back by itself. To show it now, run `npm start`.
+- **Closed?** It starts again with your next Claude Code session, also after a restart of your PC.
+- **Covered by another window?** On Windows it lifts itself back to the front within about 2 seconds.
+
+`~/.claude/claude-pet/pet.log` records when the pet started, quit, was covered or stopped drawing. It holds no session content.
+
 ## Uninstall
 
 ```bash
@@ -98,7 +107,7 @@ Claude Code status line --> wrapper --> usage.json --> the usage bars
 ## Privacy
 
 - AI summaries go through your own Claude login. When a task finishes, the pet sends the last turn (your prompt, the tool names and Claude's final reply, capped at about 8,000 characters) to `claude -p --model haiku` with tools disabled, so it can only write text. This uses a small amount of your plan's usage. Turn it off from the right-click menu.
-- Everything else stays on your computer, in `~/.claude/claude-pet`.
+- Everything else stays on your computer, in `~/.claude/claude-pet`. Session files are deleted after 7 days without activity.
 
 ## Development
 

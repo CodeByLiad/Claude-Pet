@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { system32 } from '../shared/systool';
 import type { Usage } from '../shared/usage';
 import { isPetCommand, type SavedStatusLine } from '../setup/settings';
 import { parseUsage } from './parse';
@@ -81,10 +82,10 @@ function writeUsageAtomic(file: string, usage: Usage): void {
  * Kills the original and, on Windows, its whole tree. With shell: true the child is cmd.exe, and
  * child.kill() would leave the PowerShell or node grandchild running. `done` runs once the kill has finished.
  */
-function killTree(child: ChildProcess, done: () => void): void {
+export function killTree(child: ChildProcess, done: () => void): void {
   if (process.platform === 'win32' && child.pid) {
     try {
-      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      const killer = spawn(system32('taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
       killer.on('error', () => {
         child.kill();
         done();

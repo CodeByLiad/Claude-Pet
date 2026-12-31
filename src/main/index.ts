@@ -1,7 +1,7 @@
 import { app, BrowserWindow, ipcMain, nativeTheme, powerMonitor, screen, type IpcMainEvent } from 'electron';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { petDir, pidFile, sessionsDir, settingsFile, summariesFile, usageFile } from '../shared/paths';
+import { logFile, petDir, pidFile, sessionsDir, settingsFile, summariesFile, usageFile } from '../shared/paths';
 import { buildView } from '../shared/status';
 import { isTheme } from '../shared/theme';
 import type { PetFrame, SessionRecord } from '../shared/types';
@@ -10,10 +10,12 @@ import { parseUsage, usageBars } from '../shared/usagebars';
 import { effectiveState, isStale, pickMostUrgent, type SeenMap } from '../shared/urgency';
 import { DragController } from './drag';
 import { HideTimer } from './hide';
+import { pruneOldFiles } from './housekeeping';
 import { isFinitePoint, isInteractiveArg, savedPosition, validCardRect } from './guards';
 import { jumpTo } from './jump';
 import { MENU_W, buildMenuModel, menuHeight, menuPosition, validSessionId } from './menu';
 import { isBuried } from './ontop';
+import { PetLog } from './petlog';
 import { SessionWatcher } from './sessions';
 import { PaintWatchdog } from './watchdog';
 import { PET_RECT, WINDOW_SIZE, anchorOf, loadSettings, placeWindow, reclampForCard, saveSettings, type PetSettings, type Rect } from './settings';
@@ -39,6 +41,7 @@ const reads = new ReadRetries();
 const hide = new HideTimer();
 const paint = new PaintWatchdog(Date.now());
 let screenLocked = false;
+const log = new PetLog(logFile());
 
 // Logs and swallows errors from timers and callbacks so they never escape as uncaught exceptions.
 function guard(where: string, fn: () => void): void {
@@ -164,6 +167,12 @@ function onMenu(channel: string, fn: (arg: unknown) => void): void {
   }));
 }
 
+// Moves the pet and sets its size again: on a scaled display each plain setPosition() rounds the window up a
+// little, so it would keep growing during a drag.
+function movePet(x: number, y: number): void {
+  win?.setBounds({ x, y, ...WINDOW_SIZE });
+}
+
 // The card's rect in window coordinates, as last reported by the renderer. PET_RECT until the first valid report.
 let petCard: Rect = PET_RECT;
 
@@ -175,7 +184,7 @@ const drag = new DragController({
     const [x, y] = win.getPosition();
     return { x, y };
   },
-  move: (x, y) => { if (isFinitePoint({ x, y })) win?.setPosition(x, y); },
+  move: (x, y) => { if (isFinitePoint({ x, y })) movePet(x, y); },
   saved: (p) => savePetPosition(p),
   workArea: (at) => screen.getDisplayNearestPoint(at).workArea,
   card: () => petCard,
@@ -197,7 +206,7 @@ function reclampPet(): void {
   const at = { x: x + petCard.x + petCard.width / 2, y: y + petCard.y + petCard.height / 2 };
   const next = reclampForCard({ x, y }, screen.getDisplayNearestPoint(at).workArea, petCard);
   if (!next) return;
-  win.setPosition(next.x, next.y);
+  movePet(next.x, next.y);
   savePetPosition(next);
 }
 
@@ -212,8 +221,9 @@ function repaint(): void {
 function checkPaint(): void {
   if (!win || win.isDestroyed()) return;
   const action = paint.check(Date.now(), win.isVisible() && !hide.pending && !screenLocked);
-  if (action === 'repaint') repaint();
-  else if (action === 'reload') win.webContents.reload();
+  if (action === 'none') return;
+  log.write(`stopped drawing: ${action}`);
+  if (action === 'repaint') repaint(); else win.webContents.reload();
 }
 
 function watchPaint(): void {
@@ -233,7 +243,9 @@ async function watchOnTop(): Promise<void> {
   const { handleOf, windowsZOrder } = await import('./ontop-windows');
   setInterval(() => guard('on-top check', () => {
     if (!win || win.isDestroyed() || !win.isVisible() || screenLocked || menuWin) return;
-    if (isBuried(handleOf(win.getNativeWindowHandle()), windowsZOrder)) repaint();
+    if (!isBuried(handleOf(win.getNativeWindowHandle()), windowsZOrder)) return;
+    log.write('covered by a normal window: lifted back');
+    repaint();
   }), 2000);
 }
 
@@ -301,11 +313,18 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   app.on('second-instance', () => guard('second-instance', showNow));
   app.on('window-all-closed', () => app.quit());
-  app.on('will-quit', () => guard('remove pid file', () => rmSync(pidFile(), { force: true })));
+  app.on('will-quit', () => guard('remove pid file', () => {
+    log.write('quit');
+    rmSync(pidFile(), { force: true });
+  }));
   void app.whenReady().then(() => {
     if (process.platform === 'darwin') app.dock?.hide();
     mkdirSync(petDir(), { recursive: true });
     writeFileSync(pidFile(), String(process.pid));
+    log.write(`started, pid ${process.pid}`);
+    const prune = (): void => guard('cleanup', () => pruneOldFiles(petDir(), Date.now()));
+    prune();
+    setInterval(prune, 24 * 60 * 60_000);
     settings = loadSettings(settingsFile(), nativeTheme.shouldUseDarkColors ? 'dark' : 'light');
     if (!existsSync(settingsFile())) persist();
     readUsage();
