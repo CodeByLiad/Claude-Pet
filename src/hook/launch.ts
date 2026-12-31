@@ -34,16 +34,26 @@ export function commandLine(command: string, args: string[]): string {
 }
 
 // WMI creates the process itself, so it is not in the job of whoever runs this hook. The command line goes
-// through the environment, so no part of it is ever parsed as PowerShell.
-const WMI_CREATE = `$ErrorActionPreference = 'Stop'
-$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:CLAUDE_PET_COMMAND; CurrentDirectory = $env:USERPROFILE }
-exit [int]$r.ReturnValue`;
+// through the environment, so no part of it is ever parsed as PowerShell. The new process gets the user's
+// default environment: variables set only in the launching shell do not reach the pet.
+const WMI_CREATE = [
+  "$ErrorActionPreference = 'Stop'",
+  '$r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = $env:CLAUDE_PET_COMMAND; CurrentDirectory = $env:USERPROFILE }',
+  'exit [int]$r.ReturnValue',
+].join('; ');
+
+export function wmiCreateCall(line: string, base: NodeJS.ProcessEnv): { args: string[]; env: NodeJS.ProcessEnv } {
+  const env: NodeJS.ProcessEnv = { ...base, CLAUDE_PET_COMMAND: line };
+  // PowerShell 7's module path can stop Windows PowerShell from loading its own modules.
+  for (const k of Object.keys(env)) if (/^PSModulePath$/i.test(k)) delete env[k];
+  return { args: ['-NoProfile', '-NonInteractive', '-Command', WMI_CREATE], env };
+}
 
 const defaultStarter: Starter = {
   platform: process.platform,
   breakaway(line) {
-    execFileSync(POWERSHELL, ['-NoProfile', '-NonInteractive', '-EncodedCommand', Buffer.from(WMI_CREATE, 'utf16le').toString('base64')],
-      { env: { ...process.env, CLAUDE_PET_COMMAND: line }, stdio: 'ignore', timeout: 6000, windowsHide: true });
+    const { args, env } = wmiCreateCall(line, process.env);
+    execFileSync(POWERSHELL, args, { env, stdio: 'ignore', timeout: 6000, windowsHide: true });
   },
   direct(command, args) {
     const env = { ...process.env };

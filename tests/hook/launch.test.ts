@@ -2,7 +2,7 @@ import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { commandLine, maybeLaunchPet, parseTasklist, startPet, type LaunchDeps } from '../../src/hook/launch';
+import { commandLine, maybeLaunchPet, parseTasklist, startPet, wmiCreateCall, type LaunchDeps } from '../../src/hook/launch';
 import { launchFile, petDir, pidFile } from '../../src/shared/paths';
 
 const ELECTRON = join('Projects', 'Pet', 'node_modules', 'electron', 'dist', 'electron.exe');
@@ -111,5 +111,25 @@ describe('startPet', () => {
 describe('commandLine', () => {
   it('quotes every part, escaping quotes and backslashes that come before a quote', () => {
     expect(commandLine('a.exe', ['x y', 'D:\\', 'say "hi"', 'b\\"c'])).toBe('"a.exe" "x y" "D:\\\\" "say \\"hi\\"" "b\\\\\\"c"');
+  });
+});
+
+describe('wmiCreateCall', () => {
+  const HOSTILE = '"a.exe" "x\'; Remove-Item C:\\ -Recurse; $(calc) `n"';
+
+  it('passes the command line only through the environment, never as PowerShell text', () => {
+    const call = wmiCreateCall(HOSTILE, { PATH: 'p' });
+    expect(call.args).toEqual(wmiCreateCall('"b.exe"', {}).args);
+    expect(call.env).toEqual({ PATH: 'p', CLAUDE_PET_COMMAND: HOSTILE });
+  });
+
+  it('exits with the WMI result, so a refused start is seen as a failure', () => {
+    expect(wmiCreateCall(HOSTILE, {}).args.at(-1)).toMatch(/exit \[int\]\$r\.ReturnValue$/);
+  });
+
+  it('drops an inherited PSModulePath, which can break Windows PowerShell under PowerShell 7', () => {
+    const env = { PSMODULEPATH: 'C:\\ps7' };
+    expect(wmiCreateCall(HOSTILE, env).env).toEqual({ CLAUDE_PET_COMMAND: HOSTILE });
+    expect(env).toEqual({ PSMODULEPATH: 'C:\\ps7' });
   });
 });
