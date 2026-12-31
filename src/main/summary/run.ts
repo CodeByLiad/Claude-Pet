@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { system32 } from '../../shared/systool';
 import { cleanSummary } from './transcript';
 
 export interface RunOptions { command?: string; args?: string[]; shell?: boolean; timeoutMs?: number; env?: NodeJS.ProcessEnv }
@@ -26,7 +27,7 @@ export function killProcessTree(
 ): void {
   if (platform !== 'win32' || child.pid === undefined) { child.kill(); return; }
   try {
-    const killer = spawnFn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+    const killer = spawnFn(system32('taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
     killer.on('error', () => child.kill());
   } catch {
     child.kill();

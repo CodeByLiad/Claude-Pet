@@ -1,7 +1,8 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { basename } from 'node:path';
 import { launchFile, pidFile } from '../shared/paths';
+import { POWERSHELL, system32 } from '../shared/systool';
 
 export interface LaunchDeps {
   alive(pid: number): boolean;
@@ -17,8 +18,7 @@ export function parseTasklist(out: string): string | null {
 }
 
 // Absolute paths: a bare name could run a same-named program from the project folder the hook runs in.
-const TASKLIST = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tasklist.exe');
-const POWERSHELL = join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const TASKLIST = system32('tasklist.exe');
 const PS = '/bin/ps';
 
 export interface Starter {

@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
+import { system32 } from '../shared/systool';
 import type { Usage } from '../shared/usage';
 import { isPetCommand, type SavedStatusLine } from '../setup/settings';
 import { parseUsage } from './parse';
@@ -84,7 +85,7 @@ function writeUsageAtomic(file: string, usage: Usage): void {
 function killTree(child: ChildProcess, done: () => void): void {
   if (process.platform === 'win32' && child.pid) {
     try {
-      const killer = spawn('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      const killer = spawn(system32('taskkill.exe'), ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
       killer.on('error', () => {
         child.kill();
         done();

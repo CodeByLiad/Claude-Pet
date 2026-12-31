@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { POWERSHELL } from '../shared/systool';
 
 export interface ProcInfo { pid: number; ppid: number; name: string }
 
@@ -35,11 +36,11 @@ export function pickClaudePid(chain: ProcInfo[]): number | null {
 
 export function readProcessTable(platform: NodeJS.Platform): ProcInfo[] {
   if (platform === 'win32') {
-    const out = execFileSync('powershell.exe', [
+    const out = execFileSync(POWERSHELL, [
       '-NoProfile', '-NonInteractive', '-Command',
       "Get-CimInstance Win32_Process | ForEach-Object { '{0} {1} {2}' -f $_.ProcessId,$_.ParentProcessId,$_.Name }",
     ], { encoding: 'utf8', timeout: 2500, windowsHide: true });
     return parseProcessTable(out);
   }
-  return parseProcessTable(execFileSync('ps', ['-A', '-o', 'pid=,ppid=,comm='], { encoding: 'utf8', timeout: 2000 }));
+  return parseProcessTable(execFileSync('/bin/ps', ['-A', '-o', 'pid=,ppid=,comm='], { encoding: 'utf8', timeout: 2000 }));
 }
